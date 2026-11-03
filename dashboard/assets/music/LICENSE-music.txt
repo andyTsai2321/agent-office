@@ -1,0 +1,23 @@
+辦公室背景音樂：來源與授權（repo 內的兩首）
+
+兩首都是 CC0 1.0 Universal（公眾領域貢獻宣告），可以自由使用、修改、商用，不需要署名。
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+查證日期：2026-10-25
+
+1. holizna-poor-but-happy.mp3
+   曲名：Poor, But Happy（專輯 Happy Lo-Fi (Lofi Collection) 第 01 首）
+   作者：Holizna / HoliznaCC0
+   作品頁：https://opengameart.org/content/happy-lo-fi-lofi-collection
+   授權：CC0 1.0（作品頁 License(s) 欄位；作者原文 "This music is public domain Cc0, so use it how you want!"）
+   SHA-256：813e975208dfebca5ef09254aeed3115b503067b2db39d38eabfb7d91ac80169
+
+2. omfgdude-lofi-hip-hop-loop.ogg
+   曲名：Lofi Hip Hop Loop
+   作者：omfgdude
+   作品頁：https://opengameart.org/node/94031
+   授權：CC0 1.0（作品頁 License(s) 欄位）
+   SHA-256：e57ba821d4db8d66783ca984a2778ec68d1439e862239ec36407344ef3bd1eab
+
+檔案沒有修改過，是從作品頁下載的原始檔。
+
+選用的第 3 首：把自己的音樂放成 local/extra.ogg。local/ 整個資料夾被 .gitignore 排除，不會進 git，授權由你自己負責。

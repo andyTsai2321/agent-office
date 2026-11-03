@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "discord@claude-plugins-official": true,
+    "fakechat@claude-plugins-official": true
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": "agent-dispatch-ledger/v1",
+  "run_id": "20261027-1600-cancel",
+  "created_at": "2026-10-27T16:00:00+08:00",
+  "created_by": "atlas",
+  "objective": "目標 20261027-1600-cancel",
+  "tasks": [
+    {
+      "task_id": "T1",
+      "title": "整理檔案（取消）",
+      "contract": "task-T1.md",
+      "worker": {
+        "planned": "lucy",
+        "executed": "lucy",
+        "session_key": "s-T1"
+      },
+      "state": "cancelled",
+      "state_reason": "ok",
+      "state_history": [
+        {
+          "from": null,
+          "to": "sent",
+          "ts": "2026-10-27T16:00:00+08:00",
+          "reason": "x"
+        },
+        {
+          "from": null,
+          "to": "cancelled",
+          "ts": "2026-10-27T16:05:00+08:00",
+          "reason": "x"
+        }
+      ]
+    }
+  ]
+}

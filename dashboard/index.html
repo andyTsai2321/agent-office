@@ -1,0 +1,2126 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Office</title>
+<style>
+:root {
+  --bg: #eef0f3; --panel: #ffffff; --panel-2: #f6f7f9; --text: #16181d; --muted: #6b7280; --line: #e3e5ea;
+  --accent: #4f5dff; --ok: #16a36a; --warn: #d48806; --stage: #dfe3ea;
+  --c-atlas: #4f5dff; --c-research: #0f9d8a; --c-marketing: #e5603f; --c-dev: #8b5cf6;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0f13; --panel: #151820; --panel-2: #1b1f29; --text: #e8eaf0; --muted: #9aa1ae; --line: #252a35;
+    --accent: #8d97ff; --ok: #4fd39a; --warn: #f2b84b; --stage: #161a22;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0f13; --panel: #151820; --panel-2: #1b1f29; --text: #e8eaf0; --muted: #9aa1ae; --line: #252a35;
+  --accent: #8d97ff; --ok: #4fd39a; --warn: #f2b84b; --stage: #161a22;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif; font-size: 14px; line-height: 1.5; }
+.app { max-width: 1360px; margin: 0 auto; padding: 20px 16px 40px; }
+@media (min-width: 1600px) { .app { max-width: none; } }   /* B1：寬螢幕不再只用中間 1360px，辦公室畫面至少用到視窗寬度的 90% */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo { width: 34px; height: 34px; border-radius: 10px; background: var(--c-atlas); display: grid; place-items: center; color: #fff; font-weight: 800; }
+.brand h1 { font-size: 18px; margin: 0; }
+.brand .sub { font-size: 12px; color: var(--muted); }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); padding: 3px 10px; border-radius: 999px; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: blink 1.6s infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.kpis { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.music { display: flex; align-items: center; gap: 8px; }
+.music .btn { min-height: 36px; white-space: nowrap; }
+.music .btn[data-state="waiting"] { border-color: var(--warn); color: var(--warn); }
+.music input[type="range"] { width: 80px; accent-color: var(--accent); }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; min-width: 92px; }
+.kpi .k { font-size: 11px; color: var(--muted); }
+.kpi .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px; width: fit-content; margin-bottom: 14px; max-width: 100%; overflow-x: auto; }
+.tab { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.tab[aria-selected="true"] { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.5fr); gap: 14px; margin-top: 14px; }
+.below .card { min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.card-h h2 { font-size: 13px; margin: 0; font-weight: 700; }
+.card-h .meta { font-size: 12px; color: var(--muted); }
+.controls { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* 3D 視窗 */
+.stage { position: relative; margin: 12px; border-radius: 14px; overflow: hidden; background: var(--stage); }
+#view { position: relative; width: 100%; }
+#view canvas { display: block; width: 100%; }
+.labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }   /* 自成一層：名牌與對話框不會蓋過資訊卡 */
+/* B1：疊在畫面上的字跟著畫布放大。--ui = clamp(1, 畫布高度 / 600, 2)，由 resize() 寫在 .stage 上；手機永遠是 1。
+   zoom 放在「內層」元素上（名牌文字、泡泡、標示文字、toast、提示、資訊卡），CSS2DRenderer 定位用的外層不縮放，錨點才不會跑掉 */
+.tag > .name, .tag > .bubble, .room-tag, .toast, .hint, .person, .loading, .bigx { zoom: var(--ui, 1); }
+/* B1：大螢幕。原生 Fullscreen（:fullscreen）或 CSS 退回（.full）都一樣蓋滿 */
+.stage:fullscreen, .stage.full { margin: 0; border-radius: 0; width: 100vw; height: 100vh; }
+.stage.full { position: fixed; inset: 0; z-index: 1000; height: auto; }
+body.big-lock { overflow: hidden; }
+.bigx { position: absolute; top: 12px; left: 12px; z-index: 8; display: none; }
+.stage.is-big .bigx { display: inline-block; }
+.tag { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--ui, 1)); }   /* gap 也跟著 --ui 放大（Bert FB-CR N1：原本另外寫的一條被這一條蓋掉）*/
+/* 名牌下方的職稱：預設不顯示，按「職稱」切換（記在這台瀏覽器） */
+.tag .name .title { display: none; font-size: 8.5px; font-weight: 500; opacity: .82; letter-spacing: .01em; }
+@media (min-width: 561px) { .show-titles .tag .name { border-radius: 9px; padding: 2px 9px; text-align: center; line-height: 1.2; } }   /* 手機見下面 R2-fix */
+.show-titles .tag .name .title { display: block; }
+/* R2-fix（Atlas 決定 N2 (a)）：手機（≤560px）一個桌島只有約 55×31px，兩行的名牌怎麼排都會疊在一起，連只展開一個也會蓋到鄰座或被切掉（實測 10／12 人）。
+   所以手機上的職稱模式，名牌維持一行；職稱在點名牌時顯示：資訊卡（手機版從底部出來）的第二行就是「職稱 · 部門 · 狀態」 */
+@media (max-width: 560px) { .show-titles .tag .name .title { display: none; } }   /* 名牌維持一行（titleLv 照樣抬高，375 實測也不重疊） */
+/* R2：部門標示（房間名、圖例）開關，名牌不受影響 */
+.hide-dept-tags .room-tag, .hide-dept-tags .room-tag.legend { display: none; }   /* 圖例另外有 display: flex（.room-tag.legend 比較具體），要一起蓋掉 */
+.tag[data-tagx="l"] .name { position: relative; left: -16px; } .tag[data-tagx="r"] .name { position: relative; left: 16px; }
+.tag .name { font-size: 10px; font-weight: 700; color: #fff; background: var(--c); padding: 1px 8px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.2); white-space: nowrap; pointer-events: auto; cursor: pointer; }
+/* 點員工跳出的資訊卡 */
+.person { position: absolute; top: 12px; right: 12px; width: 320px; max-height: calc(100% - 24px); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); z-index: 7; overflow: hidden; }
+.person[hidden], .person form[hidden] { display: none; }
+.person .ph { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.person .av { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+.person .ph b { display: block; font-size: 14px; }
+.person .ph span { font-size: 12px; color: var(--muted); }
+.person .x { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.person .x:hover { background: var(--panel-2); }
+.person .pb { overflow-y: auto; padding: 10px 14px; display: grid; gap: 12px; font-size: 12.5px; line-height: 1.5; }
+.person h4 { margin: 0 0 4px; font-size: 11px; color: var(--muted); font-weight: 700; }
+.person ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.person .thread { display: flex; flex-direction: column; gap: 6px; }
+.person form { display: flex; gap: 6px; padding: 10px 14px 6px; border-top: 1px solid var(--line); }
+.person textarea { flex: 1; resize: none; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); }
+.person form .btn { align-self: flex-end; }
+.person .note { font-size: 11.5px; color: var(--muted); padding: 0 14px 10px; }
+@media (max-width: 560px) { .person { position: fixed; left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 75vh; z-index: 20; } }   /* 手機：從螢幕底部出來，不受辦公室畫面高度限制 */
+.tag .bubble { max-width: 200px; width: max-content; background: rgba(255,255,255,.96); color: #16181d; border-radius: 10px; padding: 6px 9px; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0,0,0,.18); opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
+.tag .bubble.show { opacity: 1; transform: none; }
+/* 對話框只露兩行：滑鼠移上去（手機點一下）才展開全文 */
+.tag .bubble { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tag .bubble.show { pointer-events: auto; cursor: pointer; }
+.tag .bubble.open { -webkit-line-clamp: unset; line-clamp: unset; max-width: 320px; overflow-y: auto; max-height: 240px; box-shadow: 0 10px 28px rgba(0,0,0,.28); }
+.tag .bubble .tool { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--c); font-weight: 700; margin-right: 4px; }
+.room-tag.legend { display: flex; flex-direction: column; gap: 1px; border-radius: 8px; padding: 3px 9px; }
+.room-tag i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; box-shadow: 0 0 0 1.5px rgba(255,255,255,.7); }   /* 部門色圓點：標示放在桌島端板上時，靠顏色對到地毯和椅子 */
+.room-tag { font-size: 11px; font-weight: 700; color: #f1ece4; background: rgba(30,26,22,.72); padding: 2px 9px; border-radius: 999px; white-space: nowrap; letter-spacing: .03em; }
+.toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -12px); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 12px; padding: 8px 14px; display: flex; gap: 10px; align-items: center; opacity: 0; transition: opacity .35s, transform .35s; z-index: 5; max-width: 86%; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+.toast b { display: block; font-size: 14px; }
+.toast span { font-size: 12px; color: var(--muted); }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; z-index: 6; background: var(--stage); text-align: center; padding: 16px; }
+.loading.hide { display: none; }
+.hint { position: absolute; right: 12px; bottom: 10px; font-size: 11px; color: var(--muted); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 2px 8px; border-radius: 999px; }
+
+/* 側欄 */
+.side { display: flex; flex-direction: column; gap: 14px; }
+.team { padding: 6px 8px 10px; }
+.member { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 8px; }
+.member + .member { border-top: 1px solid var(--line); }
+.mav { width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 800; }
+.member .n { font-weight: 700; font-size: 13px; }
+.member .t { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.idle { color: var(--muted); background: var(--panel-2); }
+.pill.thinking { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pill.working { color: var(--c-dev); background: color-mix(in srgb, var(--c-dev) 12%, transparent); }
+.pill.waiting { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.pill.none, .pill.offline { color: var(--muted); background: var(--panel-2); opacity: .7; }
+.pill.done { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.chat { padding: 12px; display: flex; flex-direction: column; gap: 8px; height: 260px; overflow-y: auto; }
+.msg { max-width: 88%; padding: 7px 10px; border-radius: 12px; font-size: 13px; line-height: 1.45; }
+.msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.msg.bot { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.bot .who { font-size: 11px; font-weight: 700; color: var(--c-atlas); }
+.msg ol { margin: 4px 0 0; padding-left: 18px; }
+.feed { margin-top: 14px; }
+.events { height: 260px; overflow-y: auto; padding: 4px 0; font-size: 13px; }
+.below .ev { grid-template-columns: 58px 1fr; }
+.below .ev .type { display: none; }
+.below .ev .who { display: none; }
+.ev { display: grid; grid-template-columns: 64px 128px 110px 1fr; gap: 10px; padding: 6px 16px; align-items: baseline; }
+.ev:nth-child(odd) { background: var(--panel-2); }
+.ev time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.ev .type { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 700; color: var(--muted); }
+.ev .who { font-weight: 700; color: var(--c); }
+.view-tab { display: none; }
+.view-tab.on { display: block; }
+.thoughts { padding: 8px 16px 16px; }
+.th { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.th .mav { width: 30px; height: 30px; font-size: 13px; }
+.th .meta { font-size: 12px; color: var(--muted); }
+.stats { padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.bar-row { display: grid; grid-template-columns: 96px 1fr 36px; gap: 8px; align-items: center; margin: 8px 0; font-size: 13px; }
+.bar { height: 10px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--c); border-radius: 999px; transition: width .5s; }
+/* 績效分頁 */
+.kbar { gap: 10px 14px; }
+.kperiod { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kperiod .btn { min-width: 34px; }
+.btn:disabled { opacity: .4; cursor: default; border-color: var(--line); }
+.kmsg { margin: 12px 16px 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.kcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; padding: 16px; }
+.kcard { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.kcard header { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+.kcard .n { font-weight: 700; font-size: 14px; }
+.kcard .t { font-size: 12px; color: var(--muted); }
+.knums { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+.knums .kpi { min-width: 0; padding: 6px 10px; }
+.kempty { margin: 0; font-size: 13px; color: var(--muted); }
+.kcard summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.ktasks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.ktasks li { border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; display: grid; gap: 3px; min-width: 0; }
+.kt-h { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.kt-title { font-weight: 600; overflow-wrap: anywhere; }
+.kt-sub, .kt-row .k { font-size: 11px; color: var(--muted); }
+.kt-row { overflow-wrap: anywhere; }
+.kt-row .k { margin-right: 6px; }
+.kt-row a { color: var(--accent); }
+.kchip { flex: none; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.ktasks li.kcancel { opacity: .55; }
+.ktasks li.kcancel .kt-title { text-decoration: line-through; }
+.kchip.done { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.kchip.failed, .kchip.stuck { color: #d14343; background: color-mix(in srgb, #d14343 12%, transparent); }
+.kchip.active { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.kscore { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.kstars { display: flex; gap: 6px; }
+.kstars button { min-width: 36px; min-height: 36px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-weight: 700; border-radius: 8px; cursor: pointer; }
+.kstars button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.kscore textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; box-sizing: border-box; }
+.ksave { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+@media (max-width: 1020px) { .below { grid-template-columns: minmax(0, 1fr); } .kpis { margin-left: 0; } }
+@media (max-width: 560px) {
+  .ev { grid-template-columns: 52px 1fr; }
+  .ev .type, .ev .who { grid-column: 2; }
+  .ev .txt { grid-column: 1 / -1; }
+  .stage { margin: 8px; }
+  .tag .bubble { max-width: 130px; font-size: 11px; }
+  .room-tag { font-size: 9px; }
+  .tag .name { font-size: 9px; padding: 0 6px; }   /* 手機版名牌小一點，桌島上的人才不會擠在一起 */
+  #big { display: none; }   /* B1：大螢幕是給外接螢幕用的；手機不放這顆按鈕，工具列才不會多一行，375 的樣子維持不變 */
+  .kcards { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .knums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kstars button { min-width: 44px; min-height: 44px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">A</div>
+      <div><h1>Agent Office</h1><div class="sub" id="sub">你的 AI 團隊</div></div>
+    </div>
+    <span class="live"><i></i>LIVE</span>
+    <div class="kpis">
+      <div class="kpi"><div class="k">今日任務</div><div class="v" id="kTasks">0</div></div>
+      <div class="kpi"><div class="k">進行中</div><div class="v" id="kActive">0</div></div>
+      <div class="kpi"><div class="k">工具呼叫</div><div class="v" id="kTools">0</div></div>
+      <div class="kpi"><div class="k">額外 API 費用</div><div class="v">$0</div></div>
+    </div>
+    <div class="music" role="group" aria-label="背景音樂">
+      <button type="button" class="btn" id="mPlay" aria-pressed="false">♪ 音樂：關</button>
+      <input type="range" id="mVol" min="0" max="100" step="5" value="40" aria-label="音量">
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-v="office">辦公室</button>
+    <button class="tab" role="tab" aria-selected="false" data-v="thoughts">思考紀錄</button>
+    <button class="tab" role="tab" aria-selected="false" data-v="stats">統計</button>
+    <button class="tab" role="tab" aria-selected="false" data-v="kpi">績效</button>
+  </div>
+
+  <section class="view-tab on" id="v-office">
+    <div class="grid">
+      <div class="card">
+        <div class="card-h">
+          <h2>辦公室</h2>
+          <div class="controls">
+            <button class="btn" id="pause">暫停</button>
+            <button class="btn" id="speed">1×</button>
+            <button class="btn" id="replay">重播</button>
+            <button class="btn" id="titles" aria-pressed="false" title="在名字下方顯示職稱">職稱</button>
+            <button class="btn" id="deptTags" aria-pressed="true" title="顯示／隱藏部門標示（快捷鍵 D）">部門</button>
+            <button class="btn" data-mode="2d" aria-pressed="false">2D</button>
+            <button class="btn" data-mode="3d" aria-pressed="true">3D</button>
+            <button class="btn" id="cam">重設視角</button>
+            <button class="btn" id="big" aria-pressed="false" title="大螢幕：辦公室畫面填滿整個螢幕（快捷鍵 F，Esc 離開）">⛶ 大螢幕</button>
+          </div>
+        </div>
+        <div class="stage">
+          <div id="view"></div>
+          <div class="toast" id="toast"><span class="dot"></span><div><b id="toastT"></b><span id="toastS"></span></div></div>
+          <div class="loading" id="loading">載入 3D 人物中…</div>
+          <div class="hint">拖曳旋轉 · 滾輪縮放 · 點人物看資訊</div>
+          <button class="btn bigx" id="bigx" type="button" title="離開大螢幕（Esc）">✕ 離開大螢幕</button>
+          <aside class="person" id="person" hidden>
+            <div class="ph"><div class="av" id="pAv"></div><div><b id="pName"></b><span id="pRole"></span></div><button class="x" id="pClose" type="button" aria-label="關閉">×</button></div>
+            <div class="pb" id="pBody"></div>
+            <form id="pForm"><textarea id="pInput" rows="2" maxlength="4000" aria-label="訊息"></textarea><button class="btn" id="pSend">送出</button></form>
+            <div class="note" id="pNote"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <div class="below">
+      <div class="card">
+        <div class="card-h"><h2>團隊現況</h2><span class="meta" id="clock"></span></div>
+        <div class="team" id="team"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2># atlas</h2><span class="meta">Discord</span></div>
+        <div class="chat" id="chat"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>事件流</h2><span class="meta">Claude Code 事件</span></div>
+        <div class="events" id="events"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view-tab" id="v-thoughts">
+    <div class="card">
+      <div class="card-h"><h2>思考紀錄</h2><span class="meta">每個 agent 說過的話與用過的工具</span></div>
+      <div class="thoughts" id="thoughts"></div>
+    </div>
+  </section>
+
+  <section class="view-tab" id="v-stats">
+    <div class="card">
+      <div class="card-h"><h2>統計</h2><span class="meta">本次播放</span></div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </section>
+
+  <section class="view-tab" id="v-kpi">
+    <div class="card">
+      <div class="card-h kbar">
+        <h2>績效</h2>
+        <div class="controls" role="group" aria-label="期間長度">
+          <button class="btn" data-range="week" aria-pressed="true">週</button>
+          <button class="btn" data-range="month" aria-pressed="false">月</button>
+        </div>
+        <div class="kperiod">
+          <button class="btn" id="kPrev" aria-label="上一期" disabled>‹</button>
+          <span id="kLabel">—</span>
+          <button class="btn" id="kNext" aria-label="下一期" disabled>›</button>
+        </div>
+      </div>
+      <div class="kmsg" id="kMsg" hidden></div>
+      <div class="kcards" id="kCards"></div>
+    </div>
+  </section>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const CHARS = "/assets/kenney/characters/character-";
+
+const AGENTS = {
+  atlas:     { name: "Atlas",     role: "總經理",     title: "General Manager", m: "A", color: "#4f5dff", home: [-5.5, -7.45], model: "male-d", head: "male-b" },   // 西裝身體配 male-b 的頭
+  dev:       { name: "Tom",       role: "開發部",     title: "Software Engineer", m: "T", color: "#8b5cf6", home: [-10.6, -2.95, 0], tagX: -1, titleLv: 0.45, model: "male-a", type: "dev-agent" },
+  review:    { name: "Bert",      role: "開發部（Tech Lead）", title: "Tech Lead", m: "B", color: "#8b5cf6", home: [-10.6, -0.25, Math.PI], tagX: -1, titleLv: 0.45, model: "male-c", type: "review-agent", zone: "dev" },
+  product:   { name: "Nora",      role: "產品部",     title: "Product Manager", m: "N", color: "#2f80ed", home: [-9.1, -2.95, 0], tagX: 1, model: "female-b", type: "bond" },
+  admin:     { name: "Linda",     role: "行政部",     title: "Executive Assistant", m: "L", color: "#a0785a", home: [-7.6, 2.35, 0], tagLv: 0.4,  model: "female-e", type: "lucy" },
+  owner:     { name: "老闆",      role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [-10.5, -7.5],  model: "male-d", boss: true },
+};
+// 空座位：沒有人坐的單人桌和辦公室座位（家具照擺）。新增部門時把 AGENTS 的 home 設成這裡的座位，見 docs/ADD-DEPARTMENT.md
+const SPARE = {
+  soloDesk1: [0.6, -0.12, Math.PI],   // A 島東邊看板旁的單人桌
+  soloDesk2: [4.4, -0.2, Math.PI],    // 單人桌（桌上有麥克風和監聽音箱）
+  libDesk:   [6.6, -3.2, 0],          // 書櫃區的桌子
+  officeA:   [-1.8, -7.45, 0],        // 後排玻璃房 A
+  officeB:   [3.3, -7.45, 0],         // 後排玻璃房 B
+};
+const SPARE_CHAIR = "#9a948b";        // 空座位的椅子顏色（中性）
+// [x, z, 面向]
+const SPOT = {
+  inbox: [-9.9, -5.6, Math.PI], meet: [-11.0, -5.6, Math.PI],                       // 到 CEO 桌前報告
+  lib1: [6.4, -7.6, Math.PI], lib2: [7.9, -7.6, Math.PI], lib3: [9.4, -7.6, Math.PI], shelf: [8.65, -6.6, Math.PI],   // 書櫃區（後排東邊）：lib1–3 站在後牆書櫃前；shelf 站在 lib2／lib3 後面一排，一樣面向後牆書櫃（lib-shelves：中間只剩空地）
+  devDesk: [-10.6, 0.8, Math.PI], mktDesk: [-8.4, 6.0, Math.PI],
+  whiteboard: [-12.3, 1.35, -Math.PI / 2], kanban: [-4.0, -0.9, Math.PI], designboard: [-2.75, -0.9, Math.PI], server: [-12.3, 0.6, Math.PI],
+  meeting: [-10.6, 5.0, 0], meeting2: [3.0, 4.9, 0],   // meeting2：前方的會議長桌（R1）
+  pool: [7.1, 2.3, Math.PI / 2], kitchen: [11.2, -7.4, Math.PI], pingpong: [6.85, -0.6, Math.PI / 2], pingpong2: [10.35, -0.6, -Math.PI / 2], beanbag: [10.3, 7.4, -Math.PI / 2] };
+const WANDER = ["whiteboard", "kanban", "designboard", "server", "shelf", "meeting", "home", "home", "mktDesk", "pool", "kitchen", "pingpong", "beanbag", "pool", "kitchen"];
+const LABEL = { idle: "待命", thinking: "思考中", working: "工作中", waiting: "等你回覆", done: "完成", offline: "離線", none: "未建立" };
+
+/* ---------- 場景 ---------- */
+const view = document.getElementById("view"), stage = view.closest(".stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.className = "labels";
+view.appendChild(labelRenderer.domElement);
+// 對話框：滑鼠移上去展開、移開收合；觸控點一下切換
+const openBubbles = new Set();
+const setOpen = (b, on) => { b.classList.toggle("open", on); on ? openBubbles.add(b) : openBubbles.delete(b); };
+labelRenderer.domElement.addEventListener("pointerover", e => { const b = e.target.closest(".bubble.show"); if (b && e.pointerType === "mouse") setOpen(b, true); });
+labelRenderer.domElement.addEventListener("pointerout", e => { const b = e.target.closest(".bubble"); if (b && e.pointerType === "mouse" && !b.contains(e.relatedTarget)) setOpen(b, false); });
+labelRenderer.domElement.addEventListener("pointerup", e => { const b = e.target.closest(".bubble.show"); if (b && e.pointerType !== "mouse") setOpen(b, !b.classList.contains("open")); });
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--stage").trim() || "#dfe3ea");
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.4;
+
+// 等角視角（正交鏡頭）：從右前方斜上看，看得到後牆和左牆
+const VIEW_H = 17.5;
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+const TARGET0 = new THREE.Vector3(0, 0, 0.3);
+const CAM0 = TARGET0.clone().add(new THREE.Vector3(30, 30, 30));   // 等角：從右前方斜上看
+camera.position.copy(CAM0);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(TARGET0);
+controls.enableDamping = true;
+window.office = { camera, controls };   // 方便在 console 調鏡頭
+controls.enablePan = false;
+controls.minZoom = 0.8; controls.maxZoom = 5;
+controls.minPolarAngle = 0.6; controls.maxPolarAngle = 1.1;
+controls.minAzimuthAngle = 0.25; controls.maxAzimuthAngle = 1.3;
+
+const hemi = new THREE.HemisphereLight(0xfff1dd, 0x5a4636, 1.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe2bd, 2.2);
+sun.position.set(14, 18, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 16, bottom: -16, near: 1, far: 70 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+const std = (color, roughness = 0.75, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+function box(w, h, d, mat, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+function cyl(rt, rb, h, mat, x, y, z, seg = 24) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+}
+const ROOM_TAGS = [];   // 所有房間標示、圖例：{ text, o（CSS2DObject，位置看 o.position）, owner（所屬區域的矩形陣列）, near（圖例：離桌島多近算「貼著」）}；office.e2e 檢查位置規則和離座位 ≥ 0.6
+function label2d(html, cls, x, y, z, parent = scene, owner = null, near = 0) {   // 外層給 CSS2DRenderer 定位，內層是看得到的標示（內層才縮放，B1）
+  const wrap = document.createElement("div"), el = document.createElement("div"); el.className = cls; el.innerHTML = html; wrap.appendChild(el);
+  const o = new CSS2DObject(wrap); o.position.set(x, y, z); parent.add(o); if (/\broom-tag\b/.test(cls)) ROOM_TAGS.push({ text: el.textContent, o, owner: owner || [], near }); return o;
+}
+
+function planks() {
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 512;
+  const c = cv.getContext("2d");
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 4; x++) {
+    const l = 38 + ((x * 7 + y * 13) % 9) * 1.4;
+    c.fillStyle = `hsl(26, 34%, ${l}%)`;
+    const off = (y % 2) * 64;
+    c.fillRect(x * 128 + off - 128, y * 32, 128, 32); c.fillRect(x * 128 + off, y * 32, 128, 32);
+    c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, y * 32, 512, 1.5); c.fillRect(x * 128 + off, y * 32, 1.5, 32);
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 3.5); t.anisotropy = 8;
+  return t;
+}
+const M = {
+  floor: new THREE.MeshStandardMaterial({ map: planks(), roughness: 0.7 }), wall: std(0x4a4440, 0.95), trim: std(0x2a2623, 0.6, 0.1),
+  desk: std(0xf4f1ea, 0.45), deskLeg: std(0x3a3d45, 0.4, 0.6), screen: std(0x1c1f26, 0.3, 0.2),
+  glass: new THREE.MeshStandardMaterial({ color: 0xdfeaf2, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22 }),
+  pot: std(0xe9e4dc, 0.6), leaf: std(0x4f8a4b, 0.8), leaf2: std(0x6aa45f, 0.8),
+  sofa: std(0x6f7787, 0.9), wood: std(0x9b7653, 0.6), white: std(0xfafafa, 0.5),
+  window: std(0x1e2c4a, 0.2, 0, { emissive: 0x2a3d66, emissiveIntensity: 0.9 }),
+};
+
+// 地板與牆：26 × 18，後牆 z=-9、左牆 x=-13；前方與右方開放給鏡頭
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(26, 18), M.floor);
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+box(26, 3.2, 0.25, M.wall, 0, 1.6, -9.15);
+box(0.25, 3.2, 18, M.wall, -13.15, 1.6, 0);
+for (const z of [-6.6, 0.4]) box(0.05, 1.5, 2.2, M.window, -13.0, 1.9, z);   // 左牆窗（CEO 室、開發部）
+box(0.05, 1.5, 2.2, M.window, -13.0, 1.9, 7.2);
+box(26, 0.14, 0.05, M.trim, 0, 0.07, -9.0); box(0.05, 0.14, 18, M.trim, -13.0, 0.07, 0);
+
+// 各房間的地毯（派工時會亮）
+const zones = {};
+function zone(name, color, x0, x1, z0, z1, title, tagAt = [x0 + 1.1, z0 + 0.35], more = []) {   // tagAt 可以多一個高度：[x, z, y]；more：這塊標示也涵蓋的其他範圍（e2e 的歸屬規則用）
+  const mat = std(new THREE.Color(color).lerp(new THREE.Color(0x3a332d), 0.68), 0.98, 0, { emissive: color, emissiveIntensity: 0 });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.8, z1 - z0 - 0.8), mat);
+  rug.userData.rug = true;
+  rug.rotation.x = -Math.PI / 2; rug.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2); rug.receiveShadow = true; scene.add(rug);
+  zones[name] = { mat, target: 0 };
+  if (title) label2d(title, "room-tag", tagAt[0], tagAt[2] ?? 0.05, tagAt[1], scene, [{ x0, x1, z0, z1 }, ...more]);
+}
+
+// 玻璃隔間
+function glassWall(w, d, x, z) { box(w, 2.3, d, M.glass, x, 1.15, z); box(w, 0.05, d, M.trim, x, 2.3, z); box(w, 0.05, d, M.trim, x, 0.03, z); }
+
+// 家具：Kenney Furniture Kit（CC0），依指定高度等比縮放，底部貼地（或貼在 y 上）
+const furnLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const furnCache = {};
+// tint：只換這一個物件的顏色（先 clone 材質，不影響其他同款家具）；色相全用 tint，只用原本的亮度做一點深淺（不在線性空間混原色，否則亮色會壓過深色）
+function kenney(name, x, z, { h = 1, y = 0, rot = 0, tint = null } = {}) {
+  (furnCache[name] ??= furnLoader.loadAsync("/assets/kenney/furniture/" + name + ".glb")).then(g => {
+    const o = g.scene.clone(true);
+    o.rotation.y = rot;
+    o.traverse(m => {
+      if (!m.isMesh) return;
+      m.castShadow = m.receiveShadow = true;
+      if (tint) {
+        const recolor = mt => { const c = mt.clone(), o = mt.color; c.color = new THREE.Color(tint).multiplyScalar(0.7 + 0.6 * (0.3 * o.r + 0.59 * o.g + 0.11 * o.b)); return c; };
+        m.material = Array.isArray(m.material) ? m.material.map(recolor) : recolor(m.material);
+      }
+    });
+    let b = new THREE.Box3().setFromObject(o);
+    o.scale.multiplyScalar(h / (b.max.y - b.min.y));
+    b = new THREE.Box3().setFromObject(o);
+    const c = b.getCenter(new THREE.Vector3());
+    o.position.set(x - c.x, y - b.min.y, z - c.z);
+    o.userData.furn = name; scene.add(o);
+    if (name === "bookcaseOpen") fillShelves(o);
+    if (mode2d) flatten(o, true);
+  });
+}
+// Kenney 的書架是空的：每層排一列不同顏色、高度的書
+const BOOK_COLORS = [0xc0504d, 0x4f81bd, 0x9bbb59, 0xf2c14e, 0x8064a2, 0x4bacc6, 0xe07a5f, 0x3d5a80];
+function fillShelves(o) {
+  const b = new THREE.Box3().setFromObject(o), H = b.max.y - b.min.y, c = b.getCenter(new THREE.Vector3());
+  const alongX = b.max.x - b.min.x > b.max.z - b.min.z, len = alongX ? b.max.x - b.min.x : b.max.z - b.min.z;
+  let seed = Math.abs(Math.round(c.x * 31 + c.z * 17)) + 7;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const books = new THREE.Group();
+  for (const f of [0.04, 0.29, 0.54, 0.79]) {
+    for (let t = -len / 2 + 0.1; t < len / 2 - 0.14;) {
+      if (rnd() < 0.1) { t += 0.1; continue; }
+      const w = 0.04 + rnd() * 0.04, h = H * (0.12 + rnd() * 0.07);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(alongX ? w : 0.2, h, alongX ? 0.2 : w), std(BOOK_COLORS[Math.floor(rnd() * 8)], 0.8));
+      m.position.set(alongX ? c.x + t + w / 2 : c.x, b.min.y + H * f + h / 2 + 0.03, alongX ? c.z : c.z + t + w / 2);
+      m.castShadow = true; books.add(m);
+      t += w + 0.006;
+    }
+  }
+  scene.add(books);
+  if (mode2d) flatten(books, true);
+}
+const DESK_H = 0.76, CHAIR_H = 0.65, CHAIR_BACK = 0.05;
+// rot：桌子轉幾度（0 = 坐的人在北側、面向南）。螢幕和鍵盤的位移跟著一起轉
+function desk(x, z, dual = false, rot = 0, tint = null) {
+  const at = (dx, dz) => [x + dx * Math.cos(rot) + dz * Math.sin(rot), z - dx * Math.sin(rot) + dz * Math.cos(rot)];
+  kenney("desk", x, z, { h: DESK_H, rot, tint });
+  for (const dx of dual ? [-0.4, 0.4] : [0]) kenney("computerScreen", ...at(dx, 0.12), { h: 0.5, y: DESK_H, rot: rot + Math.PI });
+  kenney("computerKeyboard", ...at(0, -0.15), { h: 0.04, y: DESK_H, rot: rot + Math.PI });
+}
+function plant(x, z, s = 1) { kenney("pottedPlant", x, z, { h: 1.1 * s }); }
+// 辦公椅（Kenney chairDesk）。椅子穿模的兩個原因，都在這裡一次修好：
+// 1. 轉向：模型的椅背本來就在 rot 的反方向（坐的人背後）。原本多轉了 π，椅背跑到人的胸前，整張椅子從人身上穿過去。
+// 2. 高度：Kenney 的 sit 動畫，大腿底部比人物原點低大約 0.19。原本椅子 0.95 高（椅面約 0.55）、人抬高 SEAT_Y 0.5，大腿在 0.31，沉進椅面 0.2，背和頭也壓到椅背。
+//    改成椅子 CHAIR_H 0.65（椅面約 0.38 = 0.58 H）、SEAT_Y 0.59，大腿剛好貼在椅面上；椅子再往人的背後退 CHAIR_BACK，皮椅（1.1 倍）的椅面前緣才不會頂到大腿。
+// office.e2e「坐下時人和椅子不互相穿透」量的就是這三個值（改了要跑它）
+function chair(x, z, rot = 0, tint = null, h = CHAIR_H) { kenney("chairDesk", x - Math.sin(rot) * CHAIR_BACK, z - Math.cos(rot) * CHAIR_BACK, { h, rot, tint }); }
+
+// 牆上的東西：用 canvas 畫成貼圖（白板、看板、海報、軟木板…）
+function decal(draw, w, h, x, y, z, rotY = 0) {
+  const cv = document.createElement("canvas"); cv.width = Math.round(w * 220); cv.height = Math.round(h * 220);
+  const c = cv.getContext("2d"); c.lineCap = c.lineJoin = "round"; draw(c, cv.width, cv.height);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
+  m.position.set(x, y, z); m.rotation.y = rotY; scene.add(m); return m;
+}
+const FONT = '"PingFang TC", "Noto Sans TC", sans-serif';
+const frame = (c, W, H, color, bw = 10) => { c.strokeStyle = color; c.lineWidth = bw; c.strokeRect(bw / 2, bw / 2, W - bw, H - bw); };
+const sticky = (c, x, y, s, color, lines = 2) => {
+  c.fillStyle = color; c.fillRect(x, y, s, s);
+  c.fillStyle = "rgba(0,0,0,.08)"; c.fillRect(x, y + s - 6, s, 6);
+  c.strokeStyle = "rgba(0,0,0,.45)"; c.lineWidth = 3;
+  for (let i = 0; i < lines; i++) { c.beginPath(); c.moveTo(x + 10, y + 18 + i * 14); c.lineTo(x + s - 12 - (i % 2) * 14, y + 18 + i * 14); c.stroke(); }
+};
+const WALL = -8.98;
+// 部門牌
+function plaque(text, x) {
+  decal((c, W, H) => { c.fillStyle = "#2b2622"; c.fillRect(0, 0, W, H); c.fillStyle = "#f3ede4"; c.font = `700 ${H * 0.52}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, W / 2, H / 2 + 2); }, 1.3, 0.3, x, 2.75, WALL + 0.02);
+}
+// 白板：架構圖與待辦
+function whiteboard(x, y = 1.6, z = WALL + 0.02, rot = 0) {
+  decal((c, W, H) => {
+    c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#9aa3ad", 12);
+    c.lineWidth = 5; c.strokeStyle = "#2f6fd6"; c.font = `600 26px ${FONT}`; c.fillStyle = "#2f6fd6";
+    [[40, 50, "Discord"], [250, 50, "Atlas"], [460, 50, "Agents"], [250, 190, "筆記庫"]].forEach(([bx, by, t]) => { c.strokeRect(bx, by, 170, 64); c.fillText(t, bx + 18, by + 42); });
+    c.strokeStyle = "#d1402c"; c.beginPath(); c.moveTo(210, 82); c.lineTo(250, 82); c.moveTo(420, 82); c.lineTo(460, 82); c.moveTo(335, 114); c.lineTo(335, 190); c.stroke();
+    c.strokeStyle = "#1f9d55"; c.font = `600 22px ${FONT}`; c.fillStyle = "#1f9d55";
+    ["✓ Discord 上線", "✓ 辦公室畫面", "□ 建立開發部 agent"].forEach((t, i) => c.fillText(t, 470, 200 + i * 32));
+  }, 3.0, 1.35, x, y, z, rot);
+}
+function poster(text, bg, x, y = 1.8, w = 0.9, h = 1.15, z = WALL + 0.02, rot = 0) {
+  decal((c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); c.fillStyle = "#fff"; c.font = `800 ${W * 0.2}px ${FONT}`; c.textAlign = "center"; c.fillText(text, W / 2, H * 0.55); c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(W * 0.2, H * 0.68, W * 0.6, 6); }, w, h, x, y, z, rot);
+}
+function painting(x) {
+  decal((c, W, H) => {
+    c.fillStyle = "#f2e8d8"; c.fillRect(0, 0, W, H);
+    c.fillStyle = "#e07a5f"; c.beginPath(); c.arc(W * 0.35, H * 0.45, H * 0.25, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#3d5a80"; c.fillRect(W * 0.5, H * 0.25, W * 0.3, H * 0.5);
+    c.fillStyle = "#f2cc8f"; c.fillRect(W * 0.15, H * 0.7, W * 0.7, H * 0.08);
+    frame(c, W, H, "#2b2118", 22);
+  }, 1.6, 1.1, x, 1.75, WALL + 0.02);
+}
+function calendar(x) {
+  decal((c, W, H) => {
+    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); c.fillStyle = "#d1402c"; c.fillRect(0, 0, W, H * 0.22);
+    c.fillStyle = "#fff"; c.font = `700 ${H * 0.13}px ${FONT}`; c.textAlign = "center"; c.fillText("OCT", W / 2, H * 0.16);
+    c.fillStyle = "#c9c2b8"; for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) c.fillRect(14 + k * (W - 28) / 7, H * 0.3 + r * H * 0.13, (W - 28) / 7 - 6, H * 0.1);
+    c.fillStyle = "#4f5dff"; c.fillRect(14 + 5 * (W - 28) / 7, H * 0.3 + 3 * H * 0.13, (W - 28) / 7 - 6, H * 0.1);
+  }, 0.7, 0.8, x, 1.75, WALL + 0.02);
+}
+function wallClock(x) {
+  decal((c, W, H) => {
+    c.fillStyle = "#f5f2ea"; c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 4, 0, Math.PI * 2); c.fill(); c.lineWidth = 8; c.strokeStyle = "#2b2622"; c.stroke();
+    c.lineWidth = 6; c.beginPath(); c.moveTo(W / 2, H / 2); c.lineTo(W / 2, H * 0.22); c.moveTo(W / 2, H / 2); c.lineTo(W * 0.72, H / 2); c.stroke();
+  }, 0.5, 0.5, x, 2.45, WALL + 0.02);
+}
+
+// 立著的板子（不靠牆的地方用）
+function standBoard(draw, w, h, x, z) {
+  decal(draw, w, h, x, 1.35, z);
+  for (const dx of [-w / 2 + 0.05, w / 2 - 0.05]) box(0.04, 1.35, 0.04, M.deskLeg, x + dx, 0.67, z - 0.03);
+}
+// 開放式辦公室：後排是四間玻璃牆的辦公室（CEO、總經理、玻璃房 A、B），各部門是開放空間裡的辦公桌群；右邊是休息區
+const B = -8.8;   // 後牆內側
+// 玻璃房：牆、門、繞路都用這一份資料（office.e2e 也讀它）。walls 是 [[x, z], [x, z]] 線段；door 是門內一點、門外一點
+// 四間都在後排、同一條牆線（z −8.8～−4.4），門在前牆東端、朝開放區。desk：桌子的實際範圍；坐的人在桌子北邊（後面），
+// 進出座位要先到 via（桌子東後方），不穿過桌子（Bert review-plan-R1 F3：原本 Atlas、老闆走回座位會穿過自己的桌子）
+const ROOMS = [
+  { id: "ceo", x0: -12.8, x1: -8.0, z0: B, z1: -4.4, door: { in: [-8.8, -4.9], out: [-8.8, -3.9] }, via: [[-9.2, -7.5]], desk: { x0: -11.25, x1: -9.75, z0: -6.95, z1: -6.15 },
+    walls: [[[-8.0, B], [-8.0, -4.4]], [[-12.9, -4.4], [-9.6, -4.4]]] },                        // 右牆、前牆（門在前牆右邊）
+  { id: "atlas", x0: -8.0, x1: -3.0, z0: B, z1: -4.4, door: { in: [-3.95, -4.9], out: [-3.95, -3.9] }, via: [[-4.3, -7.45]], desk: { x0: -6.25, x1: -4.75, z0: -7.0, z1: -6.2 },
+    walls: [[[-3.0, B], [-3.0, -4.4]], [[-7.8, -4.4], [-4.9, -4.4]]] },                         // 右牆、前牆（門在前牆右邊）
+  // 玻璃房 A：夾在總經理室和玻璃房 B 中間，前牆霧面＋百葉
+  { id: "officeA", x0: -3.0, x1: 0.0, z0: B, z1: -4.4, door: { in: [-0.45, -4.9], out: [-0.45, -3.9] }, via: [[-0.45, -7.45]], desk: { x0: -2.55, x1: -1.05, z0: -7.0, z1: -6.2 },
+    walls: [[[0.0, B], [0.0, -4.4]], [[-3.0, -4.4], [-0.9, -4.4]]] },
+  // 玻璃房 B：後排東端，比 A 大
+  { id: "officeB", x0: 0.0, x1: 5.6, z0: B, z1: -4.4, door: { in: [5.15, -4.9], out: [5.15, -3.9] }, via: [[5.15, -7.45]], desk: { x0: 2.55, x1: 4.05, z0: -7.0, z1: -6.2 },
+    walls: [[[5.6, B], [5.6, -4.4]], [[0.0, -4.4], [4.7, -4.4]]] },
+];
+for (const r of ROOMS) for (const [[ax, az], [bx, bz]] of r.walls)
+  ax === bx ? glassWall(0.06, Math.abs(bz - az), ax, (az + bz) / 2) : glassWall(Math.abs(bx - ax), 0.06, (ax + bx) / 2, az);
+
+// 繞路：人物原本直線走，會穿過玻璃牆。起點或終點在房間裡就經過門口；中間的直線碰到障礙物（含 PAD 邊距）就沿障礙物外角繞（可視圖＋Dijkstra）。
+// 障礙物：後排四間辦公室合併成一塊（相鄰的房間共用牆，分開算的話外角會落在隔壁房間裡）。
+// 繞路的節點只取地板範圍內、不在任何障礙物（含邊距）裡的外角，以及各房間的門外點。
+const FLOOR = { x0: -12.7, x1: 12.7, z0: -8.5, z1: 8.7 }, PAD = 0.3;
+// 長條桌島（D1）：兩個桌島跟後牆平行，中心線是高隔板，北側座位面向南、南側面向北。
+// 桌島也是繞路障礙物，範圍把座位包進去（±1.5）；每個座位正後方有一個出入點（±1.9，在 PAD 外面），進出座位都經過它，
+// 做法跟 ROOMS 的 door.in／door.out 一樣（Bert review-code-D1 F1：不再靠 clear() 的端點例外，人不會沿著椅子排走、穿過坐著的同事）。
+// furn：桌子實際的範圍（z 到椅子前緣 ±1.1），office.e2e 用它檢查「人不穿過桌子」。A 島往南移到 −1.6，北側走廊才走得過去
+const SEAT = 1.35, EXIT = 1.9, BANK_A = -1.6, BANK_B = 3.7;
+const bankRect = (x0, x1, cz) => ({ x0, x1, z0: cz - 1.5, z1: cz + 1.5, furn: { x0, x1, z0: cz - 1.1, z1: cz + 1.1 } });
+// 單人桌 2 的中心；座位在桌子南邊 0.4、面向北，出入點再往南 0.55（比照 soloDesk1）。要搬位置只改這一個常數＋SPARE.soloDesk2
+const VOICE_DESK = [4.4, -0.6];
+const BANKS = [
+  { id: "bankA", ...bankRect(-12.65, -8.3, BANK_A) },   // 2 張桌子寬（x -11.35～-8.35）＋端板；西端含機櫃
+  { id: "bankB", ...bankRect(-9.3, -3.85, BANK_B) },    // 3 欄（x -8.35～-3.85）＋端板；西端含電視；第 3 欄北側是空位，南側是行政部的文件櫃
+  { id: "cabinets", x0: -5.3, x1: -3.9, z0: BANK_B + 0.1, z1: BANK_B + 0.75 },                      // 行政部文件櫃：B 島第 3 欄南側（MR1；在 bankB 範圍裡，單獨列出來讓 e2e 檢查不壓到座位）
+  { id: "boards", x0: -5.15, x1: -0.25, z0: BANK_A - 0.1, z1: BANK_A + 0.1 },                       // A 島東邊那一排板子：產品部看板、色票和靈感板
+  // 單人桌 1（座位在桌子南邊、面向北）：座位在範圍裡、solo.exit 在座位正後方 0.55
+  { id: "soloDesk1", x0: -0.15, x1: 1.35, z0: BANK_A + 0.7, z1: 0.03, furn: { x0: -0.15, x1: 1.35, z0: BANK_A + 0.7, z1: -0.37 }, solo: { seat: [0.6, -0.12], exit: [0.6, 0.43] } },
+  { id: "soloDesk2", x0: VOICE_DESK[0] - 0.75, x1: VOICE_DESK[0] + 0.75, z0: VOICE_DESK[1] - 0.4, z1: VOICE_DESK[1] + 0.55, furn: { x0: VOICE_DESK[0] - 0.75, x1: VOICE_DESK[0] + 0.75, z0: VOICE_DESK[1] - 0.4, z1: VOICE_DESK[1] + 0.15 }, solo: { seat: [VOICE_DESK[0], VOICE_DESK[1] + 0.4], exit: [VOICE_DESK[0], VOICE_DESK[1] + 0.95] } },
+  // 書櫃區的書櫃和桌子都是障礙物。座位在 libDesk 範圍裡（跟桌島一樣），solo.exit 是座位正後方的出入點。
+  // libDesk 加上 PAD 從 z −3.65 開始，跟辦公室那一塊（到 z −4.1）之間留 0.45 的走道，辦公室前面的走道可以一直往東走（Bert review-plan-R2 F1）
+  { id: "libDesk", x0: 5.85, x1: 7.35, z0: -3.35, z1: -1.8, furn: { x0: 5.85, x1: 7.35, z0: -2.95, z1: -1.8 }, solo: { seat: [6.6, -3.2], exit: [6.6, -3.75] } },
+  { id: "shelvesBack", x0: 5.65, x1: 10.15, z0: B, z1: -8.2 },      // 後牆一排 5 個高書櫃
+  { id: "meetTable", x0: 1.6, x1: 4.4, z0: 5.35, z1: 7.85 },     // 會議長桌連 6 張椅子
+];
+const OBSTACLES = [...(() => {   // 從 ROOMS 產生：相連（共用牆）的房間合併成一塊，取外框
+  const touch = (a, b) => a.x0 <= b.x1 + 1e-9 && b.x0 <= a.x1 + 1e-9 && a.z0 <= b.z1 + 1e-9 && b.z0 <= a.z1 + 1e-9;
+  const groups = [];
+  for (const r of ROOMS) {
+    const hit = groups.filter(g => g.some(x => touch(x, r)));
+    groups.splice(0, groups.length, ...groups.filter(g => !hit.includes(g)), [...hit.flat(), r]);
+  }
+  return groups.map(g => ({ x0: Math.min(...g.map(r => r.x0)), x1: Math.max(...g.map(r => r.x1)), z0: Math.min(...g.map(r => r.z0)), z1: Math.max(...g.map(r => r.z1)), rooms: g.map(r => r.id) }));
+})(), ...BANKS.map(b => ({ ...b, rooms: [] }))];
+const inRect = (p, r, m = 0) => p[0] > r.x0 - m && p[0] < r.x1 + m && p[1] > r.z0 - m && p[1] < r.z1 + m;
+const roomOf = p => ROOMS.find(r => inRect(p, r));
+function segHits(p, q, r, m) {   // 線段 p→q 有沒有進到矩形 r（往外 m）的內部（Liang–Barsky）
+  let t0 = 0, t1 = 1;
+  for (const [d, a, lo, hi] of [[q[0] - p[0], p[0], r.x0 - m, r.x1 + m], [q[1] - p[1], p[1], r.z0 - m, r.z1 + m]]) {
+    if (Math.abs(d) < 1e-9) { if (a <= lo || a >= hi) return false; continue; }
+    let u = (lo - a) / d, v = (hi - a) / d; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t1 - t0 <= 1e-6) return false;
+  }
+  return true;
+}
+// 端點本身在邊距帶裡（站在牆邊）時，那塊障礙物只檢查牆本身，不然人會被判定「走不出去」
+const clear = (p, q) => !OBSTACLES.some(r => segHits(p, q, r, inRect(p, r, PAD) || inRect(q, r, PAD) ? 0 : PAD));
+const NODES = [
+  ...OBSTACLES.flatMap(r => [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].map(([x, z]) =>
+    [x + Math.sign(x - (r.x0 + r.x1) / 2) * (PAD + 0.05), z + Math.sign(z - (r.z0 + r.z1) / 2) * (PAD + 0.05)])),
+  ...ROOMS.map(r => r.door.out),
+].filter(p => p[0] >= FLOOR.x0 && p[0] <= FLOOR.x1 && p[1] >= FLOOR.z0 && p[1] <= FLOOR.z1 && !OBSTACLES.some(r => inRect(p, r, PAD)));
+function freePath(p, q) {   // p→q 不碰障礙物的折線（不含 p，最後一個是 q）
+  if (clear(p, q)) return [q];
+  const pts = [p, q, ...NODES], n = pts.length, dist = Array(n).fill(Infinity), prev = Array(n).fill(-1), done = Array(n).fill(false);
+  dist[0] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0 || u === 1) break;
+    done[u] = true;
+    for (let v = 0; v < n; v++) if (!done[v] && clear(pts[u], pts[v])) {
+      const d = dist[u] + Math.hypot(pts[u][0] - pts[v][0], pts[u][1] - pts[v][1]);
+      if (d < dist[v]) { dist[v] = d; prev[v] = u; }
+    }
+  }
+  if (prev[1] < 0) { console.warn("office route: no path", p, q); return [q]; }   // 找不到路：照舊直線，但留下警告（office.e2e 監聽到就 FAIL）
+  const out = []; for (let v = 1; v > 0; v = prev[v]) out.unshift(pts[v]);
+  return out;
+}
+// 座位的出入點：座位正後方（遠離隔板那側）EXIT 的地方。p 落在桌島範圍裡（坐在座位上、剛起身、走到一半被叫去別處，
+// 或被推了一下），就回傳那個桌島上離 p 最近的座位的出入點；不在任何桌島範圍裡就回傳 null（Bert review-code-D1-rev2 N3）
+const seatExit = p => {   // 範圍延伸到出入點（中心線 ±EXIT，不含出入點本身；Bert rev4 N6）
+  const solo = BANKS.find(r => r.solo && inRect(p, { x0: r.x0, x1: r.x1, z0: Math.min(r.z0, r.solo.exit[1] + 1e-6), z1: Math.max(r.z1, r.solo.exit[1] - 1e-6) }));
+  if (solo) return solo.solo.exit;   // 單人座位（soloDesk、libDesk）
+  const bank = BANKS.find(r => r.furn && inRect(p, { x0: r.x0, x1: r.x1, z0: (r.z0 + r.z1) / 2 - EXIT + 1e-6, z1: (r.z0 + r.z1) / 2 + EXIT - 1e-6 }));
+  if (!bank) return null;
+  let best = null, bd = Infinity;
+  for (const P of PODS) for (const [x, z] of P.seats) {
+    if (!inRect([x, z], bank)) continue;   // 這個桌島上的座位（座位在 ±SEAT，在桌島範圍裡）
+    const d = Math.hypot(p[0] - x, p[1] - z);
+    if (d < bd) { bd = d; best = [x, P.cz + Math.sign(z - P.cz) * EXIT]; }
+  }
+  return best;
+};
+function route(a, b) {   // a→b 要經過的點（不含 a，最後一個是 b）
+  if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) return [b];
+  const ea = seatExit(a), eb = seatExit(b);
+  if (ea && eb && Math.hypot(ea[0] - eb[0], ea[1] - eb[1]) < 1e-6) return [b];   // 同一個座位的那一小段上：直接走回座位
+  if (ea || eb) return [...(ea ? [ea] : []), ...route(ea || a, eb || b), ...(eb ? [b] : [])];   // 起點／終點是座位：先走到出入點
+  const ra = roomOf(a), rb = roomOf(b);
+  // 桌子後面（座位那一側）進出都經過 via；桌子前面（CEO 室的 inbox、meet）直接走（R1，Bert review-plan-R1 F3）
+  const behind = (r, p) => !!r.desk && p[1] < r.desk.z0, via = (r, p) => behind(r, p) ? r.via || [] : [];
+  if (ra && ra === rb) return behind(ra, a) === behind(ra, b) ? [b] : behind(ra, a) ? [...[...(ra.via || [])].reverse(), ra.door.in, b] : [ra.door.in, ...(ra.via || []), b];
+  return [...(ra ? [...[...via(ra, a)].reverse(), ra.door.in, ra.door.out] : []), ...freePath(ra ? ra.door.out : a, rb ? rb.door.out : b),
+    ...(rb ? [rb.door.in, ...via(rb, b), b] : [])];
+}
+// CEO 室（左後角，兩面窗）
+zone("ceo", "#9a6a45", -12.8, -8.2, B, -4.5, "CEO 室", [-11.6, -7.5]);   // FB2：原本貼著後牆，手機版會被畫面上緣切掉
+kenney("desk", -10.5, -6.55, { h: DESK_H }); kenney("laptop", -10.7, -6.6, { h: 0.22, y: DESK_H, rot: Math.PI });
+kenney("lampSquareTable", -9.9, -6.55, { h: 0.4, y: DESK_H }); chair(-10.5, -7.5, AGENTS.owner.home[2] ?? 0, null, CHAIR_H * 1.1);   // CEO 皮椅：比辦公椅高一點
+kenney("loungeChairRelax", -12.0, -5.3, { h: 0.85, rot: 0.5 }); kenney("sideTable", -11.2, -5.1, { h: 0.45 });
+plant(-8.7, -8.4, 1.1); kenney("coatRackStanding", -12.4, -8.4, { h: 1.7 });
+painting(-10.5); wallClock(-9.2); plaque("CEO", -10.5);
+// 總經理室（Atlas）
+zone("atlas", AGENTS.atlas.color, -7.8, -3.2, B, -4.5, "總經理室", [-4.6, -6.45]);   // FB2：原本在西北角，會跟 Discord 標示疊在一起
+desk(-5.5, -6.6, true); chair(-5.5, -7.45, 0);
+const hubMat = std(0x5865f2, 0.3, 0.1, { emissive: 0x5865f2, emissiveIntensity: 0.35 });
+const HUB = [-6.6, -6.0];   // Discord 看板：在總經理室西前方
+box(0.08, 1.2, 0.08, M.deskLeg, HUB[0], 0.6, HUB[1]); box(0.9, 0.55, 0.06, hubMat, HUB[0], 1.45, HUB[1]);
+// R2（Atlas Q2）：Discord 不再用浮動標示，寫在看板螢幕上（跟著 hubMat 一起亮）
+const hubText = decal((c, W, H) => { c.fillStyle = "#5865f2"; c.fillRect(0, 0, W, H); c.fillStyle = "#fff"; c.font = `700 ${H * 0.42}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Discord", W / 2, H / 2); }, 0.82, 0.47, HUB[0], 1.45, HUB[1] + 0.035);
+hubText.material.emissive.set(0xffffff); hubText.material.emissiveMap = hubText.material.map;
+kenney("bookcaseOpen", -7.45, -7.9, { h: 1.6, rot: Math.PI / 2 }); plant(-7.4, -5.0, 0.9);
+calendar(-6.4); poster("GO", "#4f5dff", -4.8, 1.8, 0.7, 0.9); plaque("總經理室", -5.5);
+
+// 書櫃區：在玻璃房 B 東邊（原本休息區的後半部），見「休息區」那一段
+
+// 部門座位：兩個長條桌島
+// 桌子一張接一張緊貼（間距 PITCH），兩排背靠背、中間一道高隔板；部門之間沒有側板。北側座位面向南（ry 0）、南側面向北（π）。
+// 部門靠「隔板那一面的顏色、椅子顏色、地毯」辨識；每個部門的地毯就是它坐的那幾格，相鄰部門的地毯緊貼。
+// 部門標示：每個桌島一塊圖例（部門色圓點），不壓在有人坐的座位上。
+// 兩個桌島：A 島 2×2、B 島 2×2 加第 3 欄北側一格；沒有人坐的格子是空位（CELLS 的部門是 null），新增部門時可以坐進去
+// 座位分配、名牌左右錯開、圖例位置是用 Bert 實測的投影和名牌尺寸枚舉出來的（375px、1280px 都不重疊；plan-D1 §11）
+const PITCH = 1.5, XA = [-10.6, -10.6 + PITCH], XB = [-7.6, -7.6 + PITCH, -7.6 + 2 * PITCH];   // B 島第 3 欄   // B 島往東一張桌子，手機版最西邊的人才不會被切掉
+const BANK_X = { [BANK_A]: [XA[0] - PITCH / 2, XA[1] + PITCH / 2], [BANK_B]: [XB[0] - PITCH / 2, XB[2] + PITCH / 2] };
+const CELLS = [   // [桌島中心線, 欄中心 x, 北(-1)／南(1), 部門（null＝空位）]
+  [BANK_A, XA[0], -1, "dev"], [BANK_A, XA[0], 1, "dev"], [BANK_A, XA[1], -1, "product"], [BANK_A, XA[1], 1, null],
+  [BANK_B, XB[0], -1, "admin"], [BANK_B, XB[0], 1, null], [BANK_B, XB[1], -1, null], [BANK_B, XB[1], 1, null],
+  [BANK_B, XB[2], -1, null],   // 第 3 欄只有北側一格（南側放文件櫃）
+];
+// 部門標示：每個桌島一塊圖例，放在桌島東端外面的空地上，一行一個部門、前面是部門色圓點（對到地毯、椅子、隔板的顏色）
+// 一個部門一塊標示在手機版怎麼放都會跟名牌疊在一起（枚舉過），所以合成一塊圖例
+const LEGEND = { [BANK_A]: [BANK_X[BANK_A][1] + 1.0, BANK_A - 1.75, 0.65], [BANK_B]: [BANK_X[BANK_B][1] + 0.75, BANK_B + 1.7, 0.05] };   // R2：圖例貼著自己的桌島（≤ 1.0）：A 島東北角（稍微抬高）、B 島東南角；r2/tune7.mjs 在 15 頁實測選的（375 的 A 島圖例只剩約 1px 餘裕）
+const DEPT_TITLE = { dev: "開發部", product: "產品部", admin: "行政部" };
+const PODS = [];
+const lighter = c => std(new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25), 0.7), NEUTRAL = lighter("#b9b3aa");
+for (const [cz, x, sd, id] of CELLS) {
+  const color = id && AGENTS[id].color, dual = id === "dev";
+  desk(x, cz + sd * 0.42, dual, sd < 0 ? 0 : Math.PI); chair(x, cz + sd * SEAT, sd < 0 ? 0 : Math.PI, color);   // 椅子是部門色
+  box(PITCH, 1.25, 0.035, id ? lighter(color) : NEUTRAL, x, 0.625, cz + sd * 0.018);                              // 隔板朝這一格的那一面
+}
+for (const cz of [BANK_A, BANK_B]) for (const x of BANK_X[cz]) box(0.06, 1.05, 1.6, NEUTRAL, x, 0.525, cz);   // 桌島兩端的端板
+box(PITCH, 1.25, 0.035, NEUTRAL, XB[2], 0.625, BANK_B + 0.018);   // B 島第 3 欄的隔板南面（那一側沒有座位，放文件櫃）
+for (const id of Object.keys(DEPT_TITLE)) {
+  const cells = CELLS.filter(c => c[3] === id), cz = cells[0][0], color = AGENTS[id].color;
+  const xs = cells.map(c => c[1]), x0 = Math.min(...xs) - PITCH / 2, x1 = Math.max(...xs) + PITCH / 2;
+  const zs = cells.map(c => c[2]), z0 = cz + (zs.includes(-1) ? -1.75 : 0), z1 = cz + (zs.includes(1) ? 1.75 : 0);
+  zone(id, color, x0 - 0.4, x1 + 0.4, z0 - 0.4, z1 + 0.4, null);   // zone 會往內縮 0.4，可見範圍剛好是這幾格；標示在圖例裡
+  PODS.push({ name: id, bank: cz === BANK_A ? "A" : "B", cz, x0, x1, z0, z1, tag: LEGEND[cz], cells: cells.map(c => [c[1], c[2]]),
+    seats: cells.map(([, x, sd]) => [x, cz + sd * SEAT, sd < 0 ? 0 : Math.PI]) });
+}
+for (const cz of [BANK_A, BANK_B]) {
+  const rows = Object.keys(DEPT_TITLE).filter(id => CELLS.some(c => c[0] === cz && c[3] === id)).map(id => `<div><i style="background:${AGENTS[id].color}"></i>${DEPT_TITLE[id]}</div>`);
+  const bank = BANKS.find(b => b.id === (cz === BANK_A ? "bankA" : "bankB"));
+  label2d(rows.join(""), "room-tag legend", LEGEND[cz][0], LEGEND[cz][2], LEGEND[cz][1], scene, [{ x0: bank.x0, x1: bank.x1, z0: bank.z0, z1: bank.z1 }], 1.0);   // 圖例要貼著自己的桌島（≤ 1.0）
+}
+// 單人桌 1：看板那一排東端、靈感板旁邊（空座位，桌上一盆植物）
+const DESIGN_DESK = [0.6, BANK_A + 1.08];
+desk(DESIGN_DESK[0], DESIGN_DESK[1], false, Math.PI); chair(DESIGN_DESK[0], SPARE.soloDesk1[1], Math.PI, SPARE_CHAIR);
+kenney("pottedPlant", DESIGN_DESK[0] - 0.45, DESIGN_DESK[1] - 0.1, { h: 0.35, y: DESK_H });
+// 單人桌 2：單人桌 1 東邊，布置成錄音角：桌上一支麥克風（基本幾何體）、桌面西側一台監聽音箱（Kenney speaker，CC0）
+desk(VOICE_DESK[0], VOICE_DESK[1], false, Math.PI); chair(VOICE_DESK[0], SPARE.soloDesk2[1], Math.PI, SPARE_CHAIR);
+{ const mic = std(0x2b2d33, 0.4, 0.6), mx = VOICE_DESK[0] + 0.45, mz = VOICE_DESK[1] + 0.05;
+  cyl(0.07, 0.08, 0.02, mic, mx, DESK_H + 0.01, mz);           // 底座
+  cyl(0.012, 0.012, 0.22, mic, mx, DESK_H + 0.13, mz, 8);      // 支架
+  cyl(0.045, 0.045, 0.12, std(0x9aa0a6, 0.35, 0.8), mx, DESK_H + 0.3, mz, 16); }   // 網頭
+kenney("speaker", VOICE_DESK[0] - 0.5, VOICE_DESK[1] + 0.05, { h: 0.22, y: DESK_H });   // 桌上的監聽音箱（放桌上，不在地上多一個障礙物）
+// D2：桌上的小風扇＋彩色飄帶。全部用基本幾何體；飄帶是 1×1 段的細長平面，
+// 每幀只改它的 rotation（不改頂點），4 台風扇 × 5 條飄帶 = 20 個小 mesh，對手機版的 FPS 幾乎沒影響（見 completion-report-D1-rev5）
+const RIBBONS = [], FAN_BLADES = []; let ribbonT = 0;
+const ribbonGeo = new THREE.PlaneGeometry(0.035, 0.34); ribbonGeo.translate(0, -0.17, 0);   // 樞紐在上端，綁在風扇前面
+const RIBBON_COLORS = [0xff4d6d, 0xffb703, 0x3ddc97, 0x4cc9f0, 0x9d4edd];
+const fanMat = std(0xf3f1ec, 0.5), fanDark = std(0x3a3d44, 0.4);
+function deskFan(x, z, dir) {   // dir：風往哪邊吹（-1 往北、1 往南，對著坐在這張桌子的人）
+  const g = new THREE.Group(); g.position.set(x, DESK_H, z); g.rotation.y = dir < 0 ? Math.PI : 0; g.scale.setScalar(1.7); scene.add(g);   // 放大一點，桌上的螢幕和人才擋不住
+  const part = (geo, mat, px, py, pz, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  part(new THREE.CylinderGeometry(0.06, 0.07, 0.02, 16), fanMat, 0, 0.01, 0);                 // 底座
+  part(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 8), fanMat, 0, 0.09, 0);                // 支架
+  part(new THREE.CylinderGeometry(0.085, 0.085, 0.035, 20, 1, true), fanMat, 0, 0.2, 0, Math.PI / 2);   // 外框（朝風吹的方向）
+  part(new THREE.CylinderGeometry(0.018, 0.018, 0.04, 10), fanDark, 0, 0.2, 0, Math.PI / 2);  // 馬達
+  const blades = new THREE.Group(); blades.position.set(0, 0.2, 0.01); g.add(blades); FAN_BLADES.push(blades);
+  for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.004), fanDark); b.position.y = 0.035; const arm = new THREE.Group(); arm.rotation.z = i * Math.PI * 2 / 3; arm.add(b); blades.add(arm); }
+  RIBBON_COLORS.forEach((c, i) => {
+    const m = new THREE.Mesh(ribbonGeo, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+    m.position.set(-0.06 + i * 0.03, 0.23 - Math.abs(i - 2) * 0.02, 0.03); g.add(m);
+    RIBBONS.push({ m, ph: i * 1.3 + x * 2.1 });
+  });
+}
+deskFan(XA[1] + 0.5, BANK_A - 0.25, -1);   // Nora 的桌上（A 島北側）
+deskFan(XA[1] - 0.5, BANK_A + 0.25, 1);    // A 島南側的空位（紙箱的另一頭）
+deskFan(XB[0] - 0.35, BANK_B + 0.25, 1);   // B 島南側的空位（微波爐的另一頭）
+deskFan(XB[1] + 0.5, BANK_B - 0.25, -1);   // B 島北側的空位
+// 各部門的專屬道具
+whiteboard(-12.96, 1.6, 1.05, Math.PI / 2);                                              // 開發部：西牆白板，對著兩個桌島中間的走道（HEAD 的參數 x、z 寫反了，白板其實在牆外）
+box(0.7, 2.0, 0.6, std(0x22252c, 0.4, 0.4), -12.3, 1.0, BANK_A);                         // 開發部：伺服器機櫃（A 島西端，開發部就在西端）
+for (let i = 0; i < 6; i++) box(0.45, 0.03, 0.02, std(0x111111, 0.3, 0, { emissive: i % 2 ? 0x34d399 : 0x60a5fa, emissiveIntensity: 1.6 }), -12.3, 0.4 + i * 0.28, BANK_A + 0.31);   // 燈條朝南（server 閒晃點那側）
+standBoard((c, W, H) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#8b6a4e", 12);   // 產品部：看板（A 島東端，接著色票、靈感板兩塊板排成一排）
+  const cw = (W - 40) / 3; c.font = `700 30px ${FONT}`; c.fillStyle = "#3b3530";
+  ["待辦", "進行中", "完成"].forEach((t, i) => c.fillText(t, 30 + i * cw, 52));
+  const colors = ["#ffe066", "#ffadad", "#a0e7a0", "#9bd0ff", "#ffc078"];
+  [[4, 0], [3, 1], [5, 2]].forEach(([n, col]) => { for (let k = 0; k < n; k++) sticky(c, 30 + col * cw + (k % 2) * 92, 84 + Math.floor(k / 2) * 92, 80, colors[(k + col * 2) % 5]); });
+}, 2.2, 1.1, -4.0, BANK_A);
+standBoard((c, W, H) => { c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); frame(c, W, H, "#2b2622", 10);   // 色票
+  ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51", "#8ab17d"].forEach((col, i) => { c.fillStyle = col; c.fillRect(30 + (i % 3) * ((W - 60) / 3), 40 + Math.floor(i / 3) * (H / 2 - 30), (W - 60) / 3 - 14, H / 2 - 60); });
+}, 1.2, 0.85, -2.2, BANK_A);
+standBoard((c, W, H) => { c.fillStyle = "#c69c6d"; c.fillRect(0, 0, W, H); frame(c, W, H, "#7a5a3c", 14);   // 靈感板
+  const cols = ["#f8f4ec", "#bde0fe", "#ffd6a5", "#caffbf", "#ffc6ff"];
+  for (let k = 0; k < 6; k++) { const px = 30 + (k * 97) % (W - 140), py = 30 + (k * 61) % (H - 130); c.save(); c.translate(px + 50, py + 40); c.rotate((k % 3 - 1) * 0.08); c.fillStyle = cols[k % 5]; c.fillRect(-50, -40, 100, 80); c.fillStyle = "#d1402c"; c.beginPath(); c.arc(0, -34, 6, 0, Math.PI * 2); c.fill(); c.restore(); }
+}, 1.2, 0.85, -0.9, BANK_A);
+kenney("televisionModern", BANK_X[BANK_B][0] - 0.6, BANK_B, { h: 1.0, rot: Math.PI / 2 }); poster("SHIP IT", "#c96442", -12.98, 1.8, 0.9, 1.15, 5.8, Math.PI / 2);   // 電視在 B 島西端
+for (const dx of [-0.37, 0.37]) kenney("kitchenCabinet", XB[2] + dx, BANK_B + 0.42, { h: 0.85 });   // 行政部：文件櫃（MR1：搬到 B 島第 3 欄南側、背靠隔板、面向南）
+box(0.5, 0.45, 0.4, std(0xe8e6e1, 0.5), XB[2] - 0.37, 0.85 + 0.23, BANK_B + 0.42);                 // 行政部：印表機放在文件櫃上
+kenney("kitchenMicrowave", XB[0] + 0.35, BANK_B + 0.5, { h: 0.2, y: DESK_H });   // B 島南側空位桌上的微波爐
+kenney("cardboardBoxClosed", XA[1] + 0.4, BANK_A + 0.5, { h: 0.22, y: DESK_H, rot: 0.2 }); kenney("cardboardBoxClosed", XA[1] + 0.4, BANK_A + 0.5, { h: 0.16, y: DESK_H + 0.22, rot: 0.2 });   // 疊在正上方、方向一致（Bert rev5 N4）   // A 島南側空位桌上疊著紙箱
+// 玻璃房 B（牆和門在 ROOMS）：空的辦公室，擺設照舊
+// 玻璃房 A：簡潔、有一點隱私。前牆（面向辦公室）下半部霧面、上半部半拉下的百葉
+{
+  const r = ROOMS.find(x => x.id === "officeA"), frost = std(0xf4f6f8, 0.3, 0, { transparent: true, opacity: 0.78 }), slat = std(0xe9e6df, 0.6);
+  const [fx0, fx1] = [r.x0, r.walls[1][1][0]], w = fx1 - fx0, cx = (fx0 + fx1) / 2;   // 前牆那一段（門口以西）
+  box(w, 1.0, 0.04, frost, cx, 0.5, r.z1 - 0.03);                                                   // 霧面玻璃（桌面以下看不到）
+  for (let y = 1.45; y <= 2.2; y += 0.11) box(w, 0.035, 0.05, slat, cx, y, r.z1 - 0.05);             // 上半部的百葉（半拉下，人頭還看得到）
+  const [hx, hz] = SPARE.officeA;
+  desk(hx, -6.6, true, 0); chair(hx, hz, 0, SPARE_CHAIR);   // 雙螢幕看報表
+  box(0.14, 0.025, 0.18, std(0x2a2d33, 0.5), hx + 0.5, DESK_H + 0.013, -6.45); box(0.11, 0.004, 0.04, std(0xbfe3c6, 0.3, 0, { emissive: 0x9fd8a8, emissiveIntensity: 0.4 }), hx + 0.5, DESK_H + 0.028, -6.39);   // 桌上的計算機（螢幕亮綠色）
+  kenney("kitchenCabinet", r.x0 + 0.5, B + 0.35, { h: 0.95 });   // 檔案櫃靠後牆西段、面向南
+  plant(r.x0 + 0.3, r.z1 - 0.4, 0.7);   // 盆栽在西南角
+  plaque("辦公室 A", (r.x0 + r.x1) / 2);
+}
+// 玻璃房 B 的擺設：唱片牆＋唱盤、籃球展示架、飲料推車、天際線窗、沙發會客區、抽象畫。深色木頭、皮革、玻璃，不擺滿
+const WALNUT = "#2b2118";
+const WALNUT_FURN = 0x3b2a1e, LEATHER = 0x2a1d17;   // 只用在這間辦公室：深胡桃木、深棕皮革
+{
+const [hx, hz] = SPARE.officeB, BW = WALL + 0.02;   // 後牆的貼圖
+desk(hx, -6.6, true, 0, WALNUT_FURN); kenney("lampSquareTable", hx + 0.55, -6.55, { h: 0.4, y: DESK_H });               // 主管辦公桌（雙螢幕）
+chair(hx, hz, SPARE.officeB[2], null, CHAIR_H * 1.1);                                          // 皮椅
+for (const x of [hx - 0.5, hx + 0.5]) kenney("chairModernCushion", x, -5.6, { h: 0.85, rot: Math.PI });        // 訪客椅（面向桌子）
+// 1. 黑膠唱片牆（後牆西段）＋矮櫃上的唱盤、一側音響
+decal((c, W, H) => {
+  c.fillStyle = WALNUT; c.fillRect(0, 0, W, H); frame(c, W, H, "#1a130d", 16);
+  const cols = 5, rows = 4, pad = 22, cw = (W - pad * 2) / cols, ch = (H - pad * 2) / rows, hues = ["#c0392b", "#e1b12c", "#273c75", "#e84393", "#16a085", "#f5f6fa", "#8e44ad", "#d35400"];
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+    const x = pad + k * cw + 5, y = pad + r * ch + 5, w = cw - 10, h = ch - 10, i = r * cols + k;
+    if (i % 5 === 2) { c.fillStyle = "#111"; c.beginPath(); c.arc(x + w * 0.62, y + h / 2, h * 0.46, 0, Math.PI * 2); c.fill(); }   // 半露的黑膠
+    c.fillStyle = hues[(i * 3) % hues.length]; c.fillRect(x, y, i % 5 === 2 ? w * 0.6 : w, h);
+    c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(x + 6, y + 6, w * 0.35, 6);
+  }
+}, 1.8, 1.3, 1.05, 1.45, BW);
+const TT = [1.05, B + 0.35];   // 唱盤櫃
+kenney("cabinetTelevision", TT[0], TT[1], { h: 0.55 });
+box(0.42, 0.08, 0.34, std(0x3a2a1c, 0.5), TT[0], 0.6, TT[1]); cyl(0.15, 0.15, 0.02, std(0x111111, 0.3), TT[0] - 0.05, 0.65, TT[1], 32);   // 唱盤底座、唱片
+cyl(0.04, 0.04, 0.025, std(0xc0392b, 0.6), TT[0] - 0.05, 0.66, TT[1], 16); box(0.02, 0.02, 0.22, std(0xc0c0c0, 0.3, 0.8), TT[0] + 0.15, 0.67, TT[1] - 0.03);   // 標籤、唱臂
+kenney("speaker", TT[0] + 1.0, TT[1], { h: 0.7 });   // 唱盤櫃東側（櫃子西邊貼著西牆，只放得下一個）
+// 2. 簽名籃球：兩層展示架（後牆東段），三顆
+const BB = 4.75;
+box(0.85, 1.15, 0.04, std(WALNUT, 0.6), BB, 1.3, WALL + 0.04);   // 貼著後牆表面（WALL；Bert R1-CR N2：原本用 B，離牆 0.2 浮在空中）
+for (const y of [0.95, 1.5]) box(0.85, 0.03, 0.3, std(WALNUT, 0.6), BB, y, WALL + 0.21);
+const ballMat = std(0xd9622b, 0.55), seamMat = std(0x1a1a1a, 0.6);
+function basketball(x, y, z) {
+  const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), ballMat); b.castShadow = true; g.add(b);
+  for (const [rx, ry] of [[Math.PI / 2, 0], [0, 0], [0, Math.PI / 2]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.111, 0.005, 6, 40), seamMat); t.rotation.set(rx, ry, 0); g.add(t); }
+  box(0.26, 0.26, 0.26, std(0xffffff, 0.1, 0, { transparent: true, opacity: 0.15 }), x, y, z).castShadow = false;   // 壓克力罩（半透明，不投實心影子）
+}
+basketball(BB - 0.2, 1.08, WALL + 0.23); basketball(BB + 0.2, 1.08, WALL + 0.23); basketball(BB, 1.63, WALL + 0.23);
+// 6. 抽象畫（後牆，唱片牆和天際線窗中間）
+decal((c, W, H) => {
+  c.fillStyle = "#efe9df"; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#1f3a5f"; c.fillRect(W * 0.08, H * 0.1, W * 0.55, H * 0.5);
+  c.fillStyle = "#c0392b"; c.fillRect(W * 0.45, H * 0.45, W * 0.45, H * 0.42);
+  c.fillStyle = "#d4a83a"; c.fillRect(W * 0.12, H * 0.68, W * 0.28, H * 0.2);
+  frame(c, W, H, "#141414", 18);
+}, 0.55, 0.72, 2.275, 1.55, BW);   // x 2.0～2.55：夾在唱片牆（～1.95）和天際線窗（2.6～）中間，不重疊（Bert R1-CR N1：原本跟窗疊在同一個平面會閃）
+// 3. 威士忌推車（西南角）：琥珀色酒瓶加兩個杯子
+const WC = [0.45, -4.85];
+kenney("sideTable", WC[0], WC[1], { h: 0.55, tint: WALNUT_FURN });
+const amber = std(0xb5651d, 0.15, 0.1, { transparent: true, opacity: 0.85 }), glassMat = std(0xe8f1f5, 0.05, 0, { transparent: true, opacity: 0.35 });
+cyl(0.06, 0.07, 0.24, amber, WC[0] - 0.07, 0.67, WC[1] - 0.1, 20); cyl(0.022, 0.026, 0.09, amber, WC[0] - 0.07, 0.835, WC[1] - 0.1, 12); cyl(0.024, 0.024, 0.03, std(0x1a1a1a, 0.4), WC[0] - 0.07, 0.895, WC[1] - 0.1, 12);
+for (const [x, z] of [[WC[0] + 0.1, WC[1] + 0.02], [WC[0] - 0.03, WC[1] + 0.14]]) { cyl(0.04, 0.035, 0.08, glassMat, x, 0.59, z, 16).castShadow = false; cyl(0.034, 0.032, 0.03, amber, x, 0.566, z, 16); }
+// 4. 天際線窗（後牆，座位正後方）
+decal((c, W, H) => {
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0b1530"); g.addColorStop(1, "#2c3e6b"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  let x = 0, k = 0;
+  while (x < W) {
+    const w = 30 + ((k * 37) % 50), h = H * (0.3 + ((k * 53) % 45) / 100); c.fillStyle = "#0a0f1c"; c.fillRect(x, H - h, w, h);
+    c.fillStyle = "#f6d06f"; for (let wy = H - h + 10; wy < H - 8; wy += 16) for (let wx = x + 6; wx < x + w - 6; wx += 12) if ((wx * 7 + wy * 3 + k) % 5 === 0) c.fillRect(wx, wy, 5, 7);
+    x += w + 4; k++;
+  }
+  c.strokeStyle = "#1a130d"; c.lineWidth = 14; c.strokeRect(7, 7, W - 14, H - 14); c.lineWidth = 8;
+  c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.moveTo(0, H * 0.55); c.lineTo(W, H * 0.55); c.stroke();   // 窗框
+}, 1.4, 1.2, hx, 1.4, BW);
+// 5. 沙發會客區：西側、面向東，加茶几和落地燈
+kenney("loungeSofa", 0.5, -6.3, { h: 0.8, rot: Math.PI / 2, tint: LEATHER }); kenney("tableCoffee", 1.35, -6.3, { h: 0.35, rot: Math.PI / 2, tint: WALNUT_FURN });
+kenney("lampRoundFloor", 0.4, -7.75, { h: 1.5 }); plant(4.3, -4.85, 0.8);
+plaque("辦公室 B", 3.3);
+}
+
+// 前方：小會議桌與植物
+const MEET = [-10.6, 6.9];   // D1-rev3：B 島往東之後，會議圓桌搬到西側空出來的地方
+cyl(0.9, 0.9, 0.06, M.desk, MEET[0], 0.74, MEET[1], 40); cyl(0.1, 0.18, 0.72, M.deskLeg, MEET[0], 0.36, MEET[1]);
+for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; kenney("chairModernCushion", MEET[0] + Math.sin(a) * 1.35, MEET[1] + Math.cos(a) * 1.35, { h: 0.85, rot: a + Math.PI }); }
+plant(-12.5, 8.4, 1.2); plant(-1.0, 8.4, 1.0); plant(3.8, 0.8, 1.0); plant(-12.5, -3.6, 0.9);
+plant(-3.6, 8.3, 1.0);   // 前方留白，只放植物
+// 會議區（R1）：前方東側的長桌，6 張椅子（範圍和 BANKS 的 meetTable 一致）
+box(2.4, 0.06, 1.0, M.desk, 3.0, 0.74, 6.6);
+for (const dx of [-1.05, 1.05]) for (const dz of [-0.4, 0.4]) box(0.06, 0.72, 0.06, M.deskLeg, 3.0 + dx, 0.36, 6.6 + dz);
+for (const x of [2.2, 3.0, 3.8]) { kenney("chairModernCushion", x, 5.8, { h: 0.85 }); kenney("chairModernCushion", x, 7.4, { h: 0.85, rot: Math.PI }); }
+
+// 休息區（Google 風）：撞球桌、桌球桌、懶骨頭、茶水間、四色牆
+// 書櫃區：後牆一排 5 個高書櫃，西南前緣一張空桌（面向南，書櫃在身後）。範圍和 BANKS 的 shelvesBack、libDesk 一致
+const LIB_TAG = [5.9, -3.7];   // 西南角、入口旁（r2/tune7.mjs 實測）
+zone("library", "#16a36a", 5.6, 10.2, B, -1.8, "書櫃區", LIB_TAG);
+const LIB_SHELVES = [];   // 書櫃的位置（office.e2e 檢查數量和都在障礙物範圍裡）
+const shelf = (x, z, h, rot) => { kenney("bookcaseOpen", x, z, { h, rot }); LIB_SHELVES.push([x, z]); };
+for (const x of [6.1, 7.0, 7.9, 8.8, 9.7]) shelf(x, B + 0.3, 2.0, 0);                           // 後牆，面向南
+{ const [vx, vz] = SPARE.libDesk; desk(vx, vz + 0.93, false, 0); chair(vx, vz, 0, SPARE_CHAIR); kenney("books", vx + 0.4, vz + 0.93, { h: 0.12, y: DESK_H }); }
+// 休息區（Google 風）：桌球桌、撞球桌、懶骨頭、沙發、電視；R2 縮小（z −1.6 起），茶水間縮到東北角、四色牆縮成茶水間後面的窄條
+zone("lounge", "#c96442", 5.6, 12.8, -1.6, 8.8, "休息區", [8.9, 3.8], [{ x0: 10.2, x1: 12.8, z0: B, z1: -5.6 }]);   // 茶水間那一角也算休息區（Bert review-plan-R2 N5）   // 休息區中間、撞球桌和懶骨頭之間（r2/tune7.mjs 實測，附近一整片都可以，不貼邊）
+zone("kitchen", "#c96442", 10.2, 12.8, B, -5.6, null);   // 茶水間那一角也算休息區（Bert review-plan-R2 N5），沒有標題
+const G = [0x4285f4, 0xea4335, 0xfbbc04, 0x34a853];
+for (let i = 0; i < 4; i++) box(0.5, 2.6, 0.06, std(G[i], 0.6), 10.75 + i * 0.5, 1.5, -8.96);
+// 撞球桌
+const PT = { x: 8.6, z: 2.3 };
+box(2.7, 0.2, 1.55, std(0x6b4226, 0.45), PT.x, 0.72, PT.z);
+box(2.5, 0.04, 1.35, std(0x1f7a4a, 0.95), PT.x, 0.83, PT.z);
+for (const [dx, dz] of [[-1.2, -0.65], [1.2, -0.65], [-1.2, 0.65], [1.2, 0.65]]) box(0.16, 0.62, 0.16, std(0x4a2e1b, 0.5), PT.x + dx, 0.31, PT.z + dz);
+const ballC = [0xffffff, 0xf2c14e, 0x2f5bd3, 0xd1402c, 0x6b3fa0, 0xf08a24, 0x1f7a4a, 0x111111];
+const poolBalls = ballC.map((c, i) => {
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), std(c, 0.2));
+  b.position.set(i ? PT.x + 0.5 + (i % 3) * 0.12 : PT.x - 0.6, 0.905, PT.z + (i ? (i % 4 - 1.5) * 0.12 : 0));
+  b.castShadow = true; scene.add(b);
+  return { m: b, vx: 0, vz: 0, home: b.position.clone() };
+});
+const cue = box(1.5, 0.03, 0.03, std(0xd9b38c, 0.5), PT.x - 0.9, 0.9, PT.z + 0.75); cue.rotation.y = 0.15;
+// 桌球桌
+const TT = { x: 8.6, z: -0.6 };
+box(2.6, 0.05, 1.45, std(0x2a5bd7, 0.5), TT.x, 0.76, TT.z);
+box(2.6, 0.006, 0.03, M.white, TT.x, 0.79, TT.z); box(0.04, 0.16, 1.55, M.white, TT.x, 0.86, TT.z);
+for (const dx of [-1.1, 1.1]) for (const dz of [-0.6, 0.6]) box(0.06, 0.74, 0.06, M.deskLeg, TT.x + dx, 0.37, TT.z + dz);
+// 茶水間
+for (const x of [10.7, 11.65]) kenney("kitchenCabinet", x, -8.55, { h: 0.95 });   // R2：兩個櫃子（原本四個），烤麵包機和吧台椅拿掉
+kenney("kitchenCoffeeMachine", 10.6, -8.6, { h: 0.4, y: 0.95 }); kenney("kitchenMicrowave", 11.75, -8.6, { h: 0.35, y: 0.95 });
+kenney("kitchenFridgeLarge", 12.35, -7.6, { h: 2.0, rot: -Math.PI / 2 });   // 冰箱靠東緣、面向西（後牆讓給書櫃）
+// 懶骨頭、沙發、電視
+G.forEach((c, i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), std(c, 0.85)); b.scale.set(1, 0.62, 1); b.position.set(7.4 + (i % 2) * 1.3, 0.3, 5.4 + Math.floor(i / 2) * 1.2); b.castShadow = b.receiveShadow = true; scene.add(b); });
+kenney("loungeSofa", 12.1, 6.0, { h: 0.8, rot: -Math.PI / 2 }); kenney("tableCoffee", 10.9, 6.0, { h: 0.35, rot: Math.PI / 2 });
+kenney("rugRound", 10.4, 6.0, { h: 0.02 }); kenney("televisionModern", 12.5, 2.8, { h: 1.1, rot: -Math.PI / 2 });
+plant(12.4, -4.9, 1.3); plant(5.4, 8.4, 1.2); plant(12.4, 8.4, 0.9);
+
+
+
+/* ---------- 人物 ---------- */
+const state = {};
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const ringGeo = new THREE.RingGeometry(0.42, 0.52, 48);
+const arcGeo = new THREE.RingGeometry(0.56, 0.64, 48, 1, 0, Math.PI * 0.6);
+
+function scaleTo(obj, height) {
+  obj.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(obj, true);
+  obj.scale.multiplyScalar(height / (b.max.y - b.min.y));
+}
+
+// Kenney Mini Characters（CC0）：每個角色自帶 idle/walk/sit/emote 動畫
+const CHAR_H = 1.45, SEAT_Y = 0.59, TAG_STEP = 1.0;   // SEAT_Y：坐下時人物抬高多少，對齊 CHAIR_H 的椅面（避免椅子穿模）
+let titlesOn = false;   // 職稱模式（setTitles 會更新）
+const CLIPS = { idle: "idle", walk: "walk", swing: "interact-right", sit: "sit", typing: "sit", sit_talk: "sit", talk: "interact-right", wave: "interact-left", thumbs: "emote-yes", yes: "emote-yes" };
+const SITTING = new Set(["sit", "typing", "sit_talk"]);
+// 換頭：Kenney 角色的骨架名稱都一樣，把另一個角色的 head-mesh 綁到這個角色的骨架上
+function swapHead(obj, headGltf) {
+  const src = SkeletonUtils.clone(headGltf.scene);
+  const oldHead = obj.getObjectByName("head-mesh"), head = src.getObjectByName("head-mesh");
+  if (!oldHead?.isSkinnedMesh || !head?.isSkinnedMesh) return;
+  // 用身體那個角色的骨架與綁定資料；頭的頂點依兩邊 head 骨頭的高低差平移，接在脖子上
+  obj.updateMatrixWorld(true); src.updateMatrixWorld(true);
+  const at = (root) => root.getObjectByName("head").getWorldPosition(new THREE.Vector3());
+  const d = at(obj).sub(at(src));
+  head.geometry = head.geometry.clone();
+  head.geometry.translate(d.x, d.y, d.z);
+  head.bind(oldHead.skeleton, oldHead.bindMatrix);
+  oldHead.parent.add(head); oldHead.removeFromParent();
+}
+function makeAgent(id, gltf, headGltf) {
+  const a = AGENTS[id];
+  const root = new THREE.Group();
+  const obj = SkeletonUtils.clone(gltf.scene);
+  if (headGltf) swapHead(obj, headGltf);
+  obj.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scaleTo(obj, CHAR_H);
+  root.add(obj);
+  const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x9aa1ae, transparent: true, opacity: 0.35, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.visible = !a.boss; root.add(ring);
+  const arc = new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0, depthWrite: false }));
+  arc.rotation.x = -Math.PI / 2; arc.position.y = 0.025; root.add(arc);
+  const tagEl = document.createElement("div"); tagEl.className = "tag"; tagEl.dataset.id = id; tagEl.style.setProperty("--c", a.color);
+  tagEl.innerHTML = `<div class="bubble"></div><div class="name">${a.name}<span class="title">${a.title}</span></div>`;
+  const tag = new CSS2DObject(tagEl); tag.center.set(0.5, 1); tag.position.y = CHAR_H + 0.3; root.add(tag);
+  if (a.tagX) tagEl.dataset.tagx = a.tagX > 0 ? "r" : "l";   // 桌島上相鄰的人名牌左右錯開（D1-rev4；名牌仍在本人頭上）
+  root.position.set(a.home[0], 0, a.home[1]); root.rotation.y = a.home[2] ?? 0;
+  root.userData.officeId = id;   // 點人物時從被點到的網格往上找到是誰
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(obj);
+  const actions = {};
+  for (const [k, n] of Object.entries(CLIPS)) {
+    const clip = THREE.AnimationClip.findByName(gltf.animations, n);
+    if (!clip) continue;
+    actions[k] = mixer.clipAction(clip);
+    if (["talk", "wave", "thumbs", "yes"].includes(k) && k !== "talk") { actions[k].setLoop(THREE.LoopOnce); actions[k].clampWhenFinished = true; }
+  }
+  const s = { id, root, obj, ring, arc, tag, mixer, actions, cur: null, bubble: tagEl.querySelector(".bubble"), s: "idle", task: "—", moving: false, target: null, emoting: false };
+  mixer.addEventListener("finished", () => { if (s.emoting) { s.emoting = false; play(s, s.moving ? "walk" : "idle"); } });
+  state[id] = s;
+  play(s, "idle", 0);
+  if (mode2d) flatten(root, true);
+}
+
+// 沒在走路、沒在做手勢時，依位置與狀態決定姿勢
+const atSpot = (s, x, z) => !s.target ? (s.root.position.x === x && s.root.position.z === z) : (s.target.x === x && s.target.z === z);
+const REST = {
+  atlas: s => atSpot(s, ...AGENTS.atlas.home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit")
+             : atSpot(s, SPOT.inbox[0], SPOT.inbox[1]) && s.s !== "idle" ? "talk"
+             : atSpot(s, SPOT.pingpong[0], SPOT.pingpong[1]) ? "swing"
+             : atSpot(s, SPOT.pool[0], SPOT.pool[1]) && poolStroke > 0 ? "swing" : "idle",
+  owner: s => atSpot(s, SPOT.pingpong2[0], SPOT.pingpong2[1]) ? (Date.now() < (s.talkUntil || 0) ? "talk" : "swing")
+           : Date.now() < (s.talkUntil || 0) ? "sit_talk" : (Math.floor(Date.now() / 15000) % 2 ? "typing" : "sit"),
+};
+
+// 部門同事：在自己桌前就坐著，工作中就打字（Atlas 和老闆有自己的 REST）
+const deskRest = s => atSpot(s, ...AGENTS[s.id].home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit") : Date.now() < (s.talkUntil || 0) ? "talk" : "idle";
+
+function play(s, key, fade = 0.35) {
+  const next = s.actions[key];
+  if (!next || s.cur === key) return;
+  const prev = s.actions[s.cur];
+  s.cur = key;
+  if (prev === next) return;   // 例如 sit → typing 用同一段動畫
+  next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+  if (prev) prev.fadeOut(fade);
+}
+function emote(id, key) {
+  const s = state[id];
+  if (!s.actions[key] || s.moving) return;
+  s.emoting = true; s.cur = null; play(s, key, 0.25);
+}
+
+/* ---------- 派工的光點 ---------- */
+const flights = [];
+function dispatch(from, to) {
+  const a = state[from].root.position.clone().setY(1.9);
+  const b = state[to].root.position.clone().setY(1.9);
+  const mid = a.clone().lerp(b, 0.5).setY(4.2);
+  const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+  const color = AGENTS[to].color;
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.025, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 }));
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 16), new THREE.MeshBasicMaterial({ color }));
+  scene.add(tube, orb);
+  flights.push({ curve, tube, orb, t: 0 });
+}
+function clearFlights() { for (const f of flights.splice(0)) scene.remove(f.tube, f.orb); }
+
+/* ---------- 休息區的遊戲：真的會打撞球、打桌球 ---------- */
+const near = (s, key) => s && !s.moving && Math.hypot(s.root.position.x - SPOT[key][0], s.root.position.z - SPOT[key][1]) < 0.05;
+// 桌球：球在兩端來回，落在對方半場彈一下；兩支球拍跟著揮
+const PP = { x0: TT.x - 1.35, x1: TT.x + 1.35, z: TT.z, y: 0.79 };
+const ppBall = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), std(0xffffff, 0.3));
+ppBall.castShadow = true; scene.add(ppBall);
+const paddles = [0xd1402c, 0x1f4fd1].map(c => {
+  const g = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20), std(c, 0.5)); head.rotation.x = Math.PI / 2;
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), std(0x8b5a2b, 0.6)); handle.position.y = -0.15;
+  g.add(head, handle); scene.add(g); return g;
+});
+let ppT = 0;
+const headingTo = (s, key) => s && s.target && s.target.x === SPOT[key][0] && s.target.z === SPOT[key][1];
+function updatePingPong(dt) {
+  // Atlas 不管是去閒晃還是開始工作，只要不再往桌球桌去，老闆就回辦公室
+  if (headingTo(state.owner, "pingpong2") && !headingTo(state.atlas, "pingpong")) moveTo("owner", "home");
+  const a = state.atlas, b = state.owner, playing = near(a, "pingpong") && near(b, "pingpong2");
+  ppBall.visible = paddles[0].visible = paddles[1].visible = playing;
+  if (!playing) return;
+  ppT += dt / 0.85;
+  const leg = Math.floor(ppT), f = ppT - leg, right = leg % 2 === 0;
+  const xa = right ? PP.x0 : PP.x1, xb = right ? PP.x1 : PP.x0;
+  const h = f < 0.65 ? Math.sin(f / 0.65 * Math.PI) * 0.32 : Math.sin((f - 0.65) / 0.35 * Math.PI) * 0.22;
+  ppBall.position.set(xa + (xb - xa) * f, PP.y + 0.05 + h, PP.z + Math.sin(leg * 1.7) * 0.3 * (right ? f : 1 - f));
+  [[a, -1, PP.x0], [b, 1, PP.x1]].forEach(([s, side, px], k) => {
+    const hit = Math.max(0, 1 - Math.abs(ppBall.position.x - px) / 0.5);
+    const p = paddles[k];
+    p.position.set(s.root.position.x - side * 0.32, 0.95 + hit * 0.1, s.root.position.z + side * 0.22);
+    p.rotation.set(0, Math.PI / 2, side * (0.4 - hit * 1.1));
+  });
+}
+// 撞球：Atlas 每隔幾秒瞄準一顆球出桿，球會滾、互撞、碰邊反彈
+const POOL = { cx: PT.x, cz: PT.z, hx: 1.13, hz: 0.56, r: 0.055 };
+let poolStroke = 0, poolWait = 2, poolShots = 0, poolDir = new THREE.Vector2(1, 0);
+const cueHome = { p: cue.position.clone(), r: cue.rotation.y };
+function updatePool(dt) {
+  for (const b of poolBalls) {
+    b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt;
+    const k = Math.exp(-0.9 * dt); b.vx *= k; b.vz *= k;
+    if (Math.abs(b.m.position.x - POOL.cx) > POOL.hx) { b.m.position.x = POOL.cx + Math.sign(b.m.position.x - POOL.cx) * POOL.hx; b.vx *= -0.85; }
+    if (Math.abs(b.m.position.z - POOL.cz) > POOL.hz) { b.m.position.z = POOL.cz + Math.sign(b.m.position.z - POOL.cz) * POOL.hz; b.vz *= -0.85; }
+  }
+  for (let i = 0; i < poolBalls.length; i++) for (let j = i + 1; j < poolBalls.length; j++) {
+    const A = poolBalls[i], B = poolBalls[j], dx = B.m.position.x - A.m.position.x, dz = B.m.position.z - A.m.position.z, d = Math.hypot(dx, dz);
+    if (d === 0 || d > POOL.r * 2) continue;
+    const nx = dx / d, nz = dz / d, rel = (A.vx - B.vx) * nx + (A.vz - B.vz) * nz;
+    const push = (POOL.r * 2 - d) / 2;
+    A.m.position.x -= nx * push; A.m.position.z -= nz * push; B.m.position.x += nx * push; B.m.position.z += nz * push;
+    if (rel > 0) { A.vx -= rel * nx; A.vz -= rel * nz; B.vx += rel * nx; B.vz += rel * nz; }
+  }
+  const s = state.atlas, playing = near(s, "pool"), still = poolBalls.every(b => Math.hypot(b.vx, b.vz) < 0.03);
+  const white = poolBalls[0].m.position;
+  if (!playing) { cue.position.copy(cueHome.p); cue.rotation.set(0, cueHome.r, 0); poolStroke = 0; return; }
+  if (poolStroke > 0) {
+    poolStroke -= dt;
+    const pull = poolStroke > 0.25 ? (0.9 - poolStroke) * 0.5 : Math.max(0, poolStroke) * 1.3;   // 往後拉，再送出去
+    cue.position.set(white.x - poolDir.x * (0.8 + pull), 0.93, white.z - poolDir.y * (0.8 + pull));
+    if (poolStroke <= 0) { poolBalls[0].vx = poolDir.x * 2.8; poolBalls[0].vz = poolDir.y * 2.8; poolWait = 2.5; poolShots++; }
+    return;
+  }
+  if (!still) return;
+  poolWait -= dt;
+  if (poolWait > 0) return;
+  if (poolShots >= 6) { poolBalls.forEach(b => { b.m.position.copy(b.home); b.vx = b.vz = 0; }); poolShots = 0; poolWait = 1.5; return; }
+  const target = poolBalls[1 + Math.floor(Math.random() * (poolBalls.length - 1))].m.position;
+  poolDir.set(target.x - white.x, target.z - white.z).normalize();
+  cue.rotation.set(0, -Math.atan2(poolDir.y, poolDir.x), 0);
+  poolStroke = 0.9;
+}
+
+/* ---------- 迴圈 ---------- */
+let paused = false, speed = 1, runId = 0, stats;
+const clock = new THREE.Clock();
+const STATUS_COLOR = { idle: 0x9aa1ae, waiting: 0xd48806, done: 0x16a36a, offline: 0x555b66 };
+
+const UI_REF_H = 600, MAX_PIXELS = 8.3e6;   // B1：畫布高 600 時字是原本大小；畫布實際像素上限約 4K
+function resize() {
+  const big = stage.classList.contains("is-big");
+  const w = big ? stage.clientWidth : view.clientWidth;
+  const h = big ? stage.clientHeight : Math.max(320, Math.min(Math.round(w * 0.56), innerHeight - 230));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (w * h))));
+  renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
+  stage.style.setProperty("--ui", Math.min(2, Math.max(1, h / UI_REF_H)).toFixed(3));
+  const a = w / h;
+  Object.assign(camera, { left: -VIEW_H * a / 2, right: VIEW_H * a / 2, top: VIEW_H / 2, bottom: -VIEW_H / 2 });
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+new ResizeObserver(resize).observe(stage); addEventListener("resize", resize);   // CSS 退回（.stage.full）時視窗只變高、寬度不變，view 的 observer 不會觸發（Bert FB-CR N2）
+// B1：大螢幕。原生 Fullscreen 作用在 .stage（資訊卡、toast、訊息輸入框都在裡面）；不支援或被拒絕時退回 CSS 蓋滿視窗
+const bigBtn = document.getElementById("big");
+function syncBig() {
+  const on = document.fullscreenElement === stage || stage.classList.contains("full");
+  stage.classList.toggle("is-big", on); bigBtn.setAttribute("aria-pressed", on); document.body.classList.toggle("big-lock", stage.classList.contains("full"));
+  resize();
+}
+async function toggleBig() {
+  if (document.fullscreenElement === stage) { await document.exitFullscreen().catch(() => {}); return; }
+  if (stage.classList.contains("full")) { stage.classList.remove("full"); syncBig(); return; }
+  if (document.fullscreenEnabled && stage.requestFullscreen) {
+    try { await stage.requestFullscreen(); return; } catch { /* 被拒絕（例如 iframe 沒有 allowfullscreen）→ 退回 CSS */ }
+  }
+  stage.classList.add("full"); syncBig();
+}
+document.addEventListener("fullscreenchange", syncBig);
+bigBtn.addEventListener("click", toggleBig);
+document.getElementById("bigx").addEventListener("click", toggleBig);
+addEventListener("keydown", e => {
+  const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const officeKey = !e.repeat && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && document.getElementById("v-office").classList.contains("on");
+  if ((e.key === "f" || e.key === "F") && officeKey) { e.preventDefault(); toggleBig(); }
+  else if ((e.key === "d" || e.key === "D") && officeKey) { e.preventDefault(); toggleDeptTags(); }   // R2：部門標示開關（大螢幕裡看不到工具列，也能切）
+  else if (e.key === "Escape" && !cardId && stage.classList.contains("full")) toggleBig();   // CSS 退回時的 Esc：資訊卡開著就先關卡片（原本的行為），沒開才離開大螢幕
+});
+resize();
+
+function tick() {
+  const raw = Math.min(clock.getDelta(), 0.05);
+  const dt = paused ? 0 : raw * speed;
+  const t = clock.elapsedTime;
+  ribbonT += dt;   // 用 dt 累加（暫停時 dt = 0，飄帶就停住；Bert rev5 N3）
+  for (const r of RIBBONS) { r.m.rotation.x = -1.15 - 0.22 * Math.sin(ribbonT * 9 + r.ph) - 0.08 * Math.sin(ribbonT * 23 + r.ph * 2); r.m.rotation.z = 0.14 * Math.sin(ribbonT * 6.3 + r.ph * 1.7); }   // D2：飄帶被風吹起、擺動
+  for (const b of FAN_BLADES) b.rotation.z += dt * 25;
+  for (const s of Object.values(state)) {
+    s.mixer.update(dt);
+    const ag = AGENTS[s.id], lv = (titlesOn && ag.titleLv) || ag.tagLv || 0;   // R2：職稱模式另外有 titleLv（職稱讓名牌變寬，同一排相鄰的人會疊在一起）
+    if (ag.tagLv || ag.titleLv) s.tag.position.y = CHAR_H + 0.3 + (!s.moving && atSpot(s, ag.home[0], ag.home[1]) ? lv * TAG_STEP : 0);   // 只在坐在座位上時抬高名牌（Bert N1）
+    if (!s.moving && !s.emoting) { const want = (REST[s.id] ?? deskRest)(s); if (s.cur !== want) play(s, want); }
+    s.obj.position.y += ((SITTING.has(s.cur) ? SEAT_Y : 0) - s.obj.position.y) * Math.min(1, dt * 8);
+    if (s.moving && s.target) {
+      const wp = s.wp && s.wp[0], tx = wp ? wp[0] : s.target.x, tz = wp ? wp[1] : s.target.z;
+      const p = s.root.position, dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz), step = 1.6 * dt;
+      if (dist <= step) { p.x = tx; p.z = tz; if (wp) s.wp.shift(); else { s.moving = false; play(s, "idle"); } }
+      else { p.x += dx / dist * step; p.z += dz / dist * step; turn(s.root, Math.atan2(dx, dz), dt); }
+    } else if (s.target) turn(s.root, s.target.ry, dt);
+    const col = s.s === "thinking" || s.s === "working" ? AGENTS[s.id].color : STATUS_COLOR[s.s];
+    s.ring.material.color.set(col);
+    s.ring.material.opacity = s.s === "idle" ? 0.35 : s.s === "thinking" ? 0.5 + 0.4 * Math.sin(t * 5) : 0.9;
+    s.arc.material.opacity = s.s === "working" ? 0.9 : 0;
+    s.arc.rotation.z -= dt * 4;
+  }
+  for (const z of Object.values(zones)) z.mat.emissiveIntensity += (z.target - z.mat.emissiveIntensity) * Math.min(1, raw * 4);
+  hubMat.emissiveIntensity += ((hubPing > 0 ? 1.4 : 0.35) - hubMat.emissiveIntensity) * Math.min(1, raw * 6); hubText.material.emissiveIntensity = hubMat.emissiveIntensity;
+  hubPing -= raw;
+  updatePingPong(dt); updatePool(dt);
+  for (let i = flights.length - 1; i >= 0; i--) {
+    const f = flights[i]; f.t += dt / 1.3;
+    f.orb.position.copy(f.curve.getPoint(Math.min(f.t, 1)));
+    if (f.t > 1) f.tube.material.opacity = Math.max(0, 0.55 - (f.t - 1) * 1.2);
+    if (f.t > 1.5) { scene.remove(f.tube, f.orb); flights.splice(i, 1); }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  for (const b of openBubbles) b.closest(".tag").style.zIndex = 1e6;   // 展開的對話框蓋在其他標籤上面（CSS2DRenderer 每格會重設 zIndex）
+  requestAnimationFrame(tick);
+}
+function turn(obj, target, dt) {
+  let d = target - obj.rotation.y;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  obj.rotation.y += d * Math.min(1, dt * 8);
+}
+let hubPing = 0;
+
+/* ---------- 介面 ---------- */
+const now = () => new Date().toLocaleTimeString("zh-TW", { hour12: false });
+function status(id, s, task) { state[id].s = s; if (task !== undefined) state[id].task = task; renderTeam(); if (id === cardId) renderCard(); }
+function say(id, text, tool) {
+  const b = state[id].bubble;
+  b.innerHTML = (tool ? `<span class="tool">${tool}</span>` : "") + text;
+  b.classList.add("show");
+  stats.thoughts.unshift({ id, text, tool, t: now() }); renderThoughts();
+}
+const hush = id => state[id].bubble.classList.remove("show", "open");
+const room = (name, on) => { if (zones[name]) zones[name].target = on ? 0.32 : 0; };
+function toast(t, s) {
+  const el = document.getElementById("toast");
+  document.getElementById("toastT").textContent = t; document.getElementById("toastS").textContent = s;
+  el.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove("show"), 3200 / speed);
+}
+function ev(type, id, text, isTool, ts) {
+  if (isTool) { stats.tools++; stats.byAgent[id] = (stats.byAgent[id] || 0) + 1; }
+  const box = document.getElementById("events"), row = document.createElement("div");
+  row.className = "ev"; row.style.setProperty("--c", id === "you" ? "var(--accent)" : AGENTS[id].color);
+  row.innerHTML = `<time>${ts ? new Date(ts).toLocaleTimeString("zh-TW", { hour12: false }) : now()}</time><span class="type">${type}</span><span class="who">${id === "you" ? "你" : AGENTS[id].name}</span><span class="txt">${text}</span>`;
+  box.prepend(row); renderKpis(); renderStats();
+}
+function chat(who, html) {
+  const box = document.getElementById("chat"), m = document.createElement("div");
+  m.className = "msg " + who; m.innerHTML = who === "bot" ? `<div class="who">Atlas</div>${html}` : html;
+  box.appendChild(m); box.scrollTop = box.scrollHeight;
+}
+function renderTeam() {
+  document.getElementById("team").innerHTML = Object.entries(AGENTS).filter(([, a]) => !a.boss).map(([id, a]) => `
+    <div class="member" style="--c:${a.color}"><div class="mav">${a.m}</div>
+      <div><div class="n">${a.name} <span style="color:var(--muted);font-weight:500">· ${a.role}</span></div><div class="t">${state[id]?.task ?? "之後建立"}</div></div>
+      <span class="pill ${state[id]?.s ?? "none"}">${LABEL[state[id]?.s ?? "none"]}</span></div>`).join("");
+  renderKpis();
+}
+function renderKpis() {
+  if (!stats) return;
+  document.getElementById("kTasks").textContent = stats.tasks;
+  document.getElementById("kActive").textContent = Object.values(state).filter(s => s.s === "working" || s.s === "thinking").length;
+  document.getElementById("kTools").textContent = stats.tools;
+}
+function renderThoughts() {
+  document.getElementById("thoughts").innerHTML = stats.thoughts.slice(0, 40).map(x => `
+    <div class="th" style="--c:${AGENTS[x.id].color}"><div class="mav">${AGENTS[x.id].m}</div>
+    <div><div>${x.tool ? `<code>${x.tool}</code> ` : ""}${x.text}</div><div class="meta">${AGENTS[x.id].name} · ${x.t}</div></div></div>`).join("");
+}
+function renderStats() {
+  const max = Math.max(1, ...Object.values(stats.byAgent));
+  document.getElementById("stats").innerHTML = `
+    <div class="card" style="padding:14px 16px"><h2 style="font-size:13px;margin:0 0 4px">各 agent 工具呼叫</h2>${Object.entries(AGENTS).filter(([, a]) => !a.boss).map(([id, a]) => {
+      const n = stats.byAgent[id] || 0;
+      return `<div class="bar-row" style="--c:${a.color}"><span>${a.name}</span><div class="bar"><i style="width:${n / max * 100}%"></i></div><b>${n}</b></div>`; }).join("")}</div>
+    <div class="card" style="padding:14px 16px"><h2 style="font-size:13px;margin:0 0 8px">這一輪</h2>
+      <div class="bar-row"><span>任務</span><div></div><b>${stats.tasks}</b></div>
+      <div class="bar-row"><span>派工次數</span><div></div><b>${stats.dispatch}</b></div>
+      <div class="bar-row"><span>查筆記庫</span><div></div><b>${stats.vault}</b></div></div>`;
+}
+
+/* ---------- 劇本 ---------- */
+async function sleep(ms, id) {
+  let left = ms;
+  while (left > 0) {
+    if (id !== runId) throw "stop";
+    await new Promise(r => setTimeout(r, 100));
+    if (!paused) left -= 100 * speed;
+  }
+  if (id !== runId) throw "stop";
+}
+function moveTo(id, where) {
+  const s = state[id];
+  const [x, z, ry] = where === "home" ? [AGENTS[id].home[0], AGENTS[id].home[1], AGENTS[id].home[2] ?? 0] : SPOT[where];
+  if (s.target && s.target.x === x && s.target.z === z) return;
+  s.target = { x, z, ry }; s.moving = true; s.emoting = false; play(s, "walk");
+  s.wp = route([s.root.position.x, s.root.position.z], [x, z]).slice(0, -1);   // 經過門口、繞過玻璃房的中途點
+}
+async function go(id, where, rid) {
+  moveTo(id, where);
+  while (state[id].moving) await sleep(100, rid);
+}
+
+function reset() {
+  for (const k in threads) delete threads[k];
+  atlasDm = false;
+  deptBusy.clear(); deptChatting.clear();
+  stats = { tasks: 0, tools: 0, dispatch: 0, vault: 0, byAgent: {}, thoughts: [] };
+  for (const id of Object.keys(state)) {
+    const a = AGENTS[id], s = state[id];
+    s.root.position.set(a.home[0], 0, a.home[1]); s.root.rotation.y = a.home[2] ?? 0;
+    s.moving = false; s.target = null; s.wp = null; s.emoting = false; s.cur = null; play(s, "idle", 0.2);
+    hush(id); s.s = "idle"; s.task = "—";
+  }
+  for (const k in zones) zones[k].target = 0;
+  clearFlights();
+  document.getElementById("events").innerHTML = ""; document.getElementById("chat").innerHTML = "";
+  renderTeam(); renderThoughts(); renderStats();
+}
+
+async function scenario(rid) {
+  const w = ms => sleep(ms, rid);
+  await w(800);
+  hubPing = 1.2; stats.tasks++;
+  chat("me", "Atlas，我想做一個 App 的 landing page，用來收候補名單");
+  ev("UserPromptSubmit", "you", "Discord #atlas：做一個收候補名單的 landing page");
+  status("atlas", "thinking", "理解需求"); room("atlas", true); say("atlas", "收到，先看看之前有沒有相關紀錄");
+  await w(2000);
+
+  hush("atlas"); status("atlas", "working", "查筆記庫"); room("library", true);
+  await go("atlas", "lib1", rid);
+  say("atlas", "查筆記「App 品牌 名單」", "Grep"); stats.vault++;
+  ev("PreToolUse", "atlas", "Grep · notes「App 品牌 名單」", true);
+  await w(2400);
+  say("atlas", "找到 3 篇：品牌設定、目標客群、去年的落地頁筆記", "Read");
+  ev("PostToolUse", "atlas", "Read · notes/projects/tempo/品牌設定.md", true);
+  await w(2200);
+
+  hush("atlas"); room("library", false); room("meet", true);
+  await go("atlas", "meet", rid);
+  status("atlas", "waiting", "等你確認 5 件事"); emote("atlas", "wave");
+  say("atlas", "派工前先跟你確認 5 個關鍵資料");
+  chat("bot", "派工前先確認 5 件事：<ol><li>App 名稱</li><li>目標客群優先順序</li><li>名單誘因</li><li>要用什麼做</li><li>收哪些欄位</li></ol>");
+  ev("Stop", "atlas", "回覆 Discord，等待你的答案");
+  toast("Atlas 回應了", "需要你確認 5 件事");
+  await w(4200);
+
+  hubPing = 1.2;
+  chat("me", "名字叫 Tempo，先鎖 SaaS 創業者，送早鳥優惠，用 Next.js，只收 Email");
+  ev("UserPromptSubmit", "you", "回答 5 個問題");
+  emote("atlas", "yes"); status("atlas", "thinking", "拆解任務"); say("atlas", "拆成 3 件事：調研、文案、開發");
+  await w(2600);
+
+  hush("atlas"); room("meet", false);
+  await go("atlas", "home", rid);
+  status("atlas", "working", "協調中");
+  toast("規劃已產出", "3 個任務，派給產品與行政");
+  chat("bot", "規劃好了：先請 Nora 看 5 個同類落地頁，Linda 同步整理首屏文案草稿，接著交給 dev 做頁面。");
+  dispatch("atlas", "product"); dispatch("atlas", "admin"); stats.dispatch += 2;
+  ev("SubagentStart", "product", "任務：找 5 個 SaaS 候補名單落地頁，整理結構");
+  ev("SubagentStart", "admin", "任務：寫首屏標題、副標、CTA 三個版本");
+  await w(1300);
+  status("product", "thinking", "競品落地頁調研"); status("admin", "thinking", "首屏文案");
+  room("product", true); room("admin", true);
+  say("product", "收到，先找範例"); say("admin", "先去讀品牌調性");
+  await w(1600);
+
+  status("product", "working"); say("product", "SaaS waitlist landing page 範例", "WebSearch");
+  ev("PreToolUse", "product", "WebSearch · SaaS waitlist landing page examples", true);
+  hush("admin"); status("admin", "working"); room("library", true);
+  await go("admin", "lib3", rid);
+  say("admin", "品牌語氣：直接、不浮誇", "Read"); stats.vault++;
+  ev("PreToolUse", "admin", "Read · 筆記庫品牌語氣筆記", true);
+  say("product", "共同點：一句價值主張＋單一 Email 欄位＋社會證明", "WebFetch");
+  ev("PreToolUse", "product", "WebFetch · 讀 5 個範例頁", true);
+  await w(2400);
+
+  hush("admin"); room("library", false);
+  await go("admin", "home", rid);
+  say("admin", "標題 A：「把會議變短，把專注變長」");
+  status("product", "done", "已交回調研結果"); say("product", "調研完成，已交給 Atlas");
+  ev("SubagentStop", "product", "完成：5 個範例的結構比較");
+  room("product", false);
+  await w(1600);
+
+  dispatch("atlas", "dev"); stats.dispatch++;
+  ev("SubagentStart", "dev", "任務：用 Next.js 做落地頁，套用調研結構與文案");
+  await w(1300);
+  status("dev", "thinking", "Next.js 落地頁"); room("dev", true); say("dev", "收到，等文案進來就開工");
+  status("admin", "done", "已交回 3 版文案"); say("admin", "3 版文案完成");
+  ev("SubagentStop", "admin", "完成：首屏文案 3 版"); room("admin", false);
+  await w(1800);
+
+  status("dev", "working"); say("dev", "app/page.tsx", "Write");
+  ev("PreToolUse", "dev", "Write · app/page.tsx", true);
+  await w(2400);
+  say("dev", "components/WaitlistForm.tsx", "Edit");
+  ev("PreToolUse", "dev", "Edit · components/WaitlistForm.tsx", true);
+  await w(2200);
+  say("dev", "npm run build ✓", "Bash");
+  ev("PreToolUse", "dev", "Bash · npm run build", true);
+  await w(2200);
+
+  status("dev", "done", "頁面完成"); say("dev", "完成，localhost:3000 可以看");
+  ev("SubagentStop", "dev", "完成：落地頁可在 localhost:3000 預覽"); room("dev", false);
+  status("atlas", "thinking", "驗收"); say("atlas", "照驗收 SOP 檢查：文案、表單、手機版");
+  await w(2600);
+
+  status("atlas", "done", "已回報"); emote("atlas", "thumbs"); say("atlas", "全部完成，已回報給你");
+  chat("bot", "完成了 ✅ 落地頁在 localhost:3000。用的是文案 A，表單只收 Email。要我把這次的決定記進第二大腦嗎？");
+  ev("Stop", "atlas", "回覆 Discord：任務完成");
+  toast("Atlas 回報了", "落地頁完成，等你看"); room("atlas", false);
+  await w(5000);
+  for (const id in AGENTS) { hush(id); status(id, "idle", "—"); }
+  await w(2500);
+}
+async function loop() {
+  const rid = ++runId; reset();
+  try { while (true) { await scenario(rid); reset(); } } catch (e) { if (e !== "stop") throw e; }
+}
+
+document.getElementById("pause").onclick = e => { paused = !paused; e.target.textContent = paused ? "繼續" : "暫停"; };
+document.getElementById("speed").onclick = e => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; e.target.textContent = speed + "×"; };
+document.getElementById("replay").onclick = () => { paused = false; document.getElementById("pause").textContent = "暫停"; loop(); };
+// 2D：等角的平面插畫風（米白牆、棋盤地板、色塊平塗、無陰影、不能旋轉）；3D：深色木地板、有光影、可旋轉
+let mode2d = false;
+const STAGE3D = scene.background.clone(), STAGE2D = new THREE.Color(0xf4efe6);
+function checker() {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+  const c = cv.getContext("2d");
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { c.fillStyle = (x + y) % 2 ? "#e2d3b8" : "#ece2cf"; c.fillRect(x * 64, y * 64, 64, 64); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(28, 14);
+  return t;
+}
+const FLAT = { floor: new THREE.MeshLambertMaterial({ map: checker() }), wall: new THREE.MeshLambertMaterial({ color: 0xf1e8da }),
+  trim: new THREE.MeshLambertMaterial({ color: 0xd9ccb6 }), window: new THREE.MeshLambertMaterial({ color: 0x2b3a5c, emissive: 0x2b3a5c, emissiveIntensity: 0.5 }) };
+function toFlat(m, o) {
+  if (Array.isArray(m)) return m.map(x => toFlat(x, o));
+  if (m === M.floor) return FLAT.floor;
+  if (m === M.wall) return FLAT.wall;
+  if (m === M.trim) return FLAT.trim;
+  if (m === M.window) return FLAT.window;
+  const color = m.color ? m.color.clone() : new THREE.Color(0xffffff);
+  if (o.userData.rug) color.lerp(new THREE.Color(0xffffff), 0.5);
+  return new THREE.MeshLambertMaterial({ color, map: m.map || null, transparent: m.transparent, opacity: m.opacity, flatShading: true,
+    emissive: m.emissive || 0x000000, emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity ?? 0, side: m.side });   // emissiveMap：Discord 看板的字（Bert R2-CR N1：沒複製的話 2D 整塊發白光）
+}
+function flatten(root, two) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    if (two) { o.userData.mat3d ??= o.material; o.material = o.userData.mat2d ??= toFlat(o.userData.mat3d, o); }
+    else if (o.userData.mat3d) o.material = o.userData.mat3d;
+  });
+}
+function setMode(two) {
+  mode2d = two;
+  try { localStorage.setItem("jo-mode", two ? "2d" : "3d"); } catch {}
+  flatten(scene, two);
+  sun.castShadow = !two;
+  renderer.toneMapping = two ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+  // 2D：頂面最亮、左側面次之、右側面最暗，像等角插畫
+  hemi.color.set(two ? 0xffffff : 0xfff1dd); hemi.groundColor.set(two ? 0x9c8f7c : 0x5a4636); hemi.intensity = two ? 1.25 : 1.1;
+  sun.color.set(two ? 0xffffff : 0xffe2bd); sun.intensity = two ? 1.5 : 2.2;
+  sun.position.copy(two ? TARGET0.clone().add(new THREE.Vector3(-6, 16, 14)) : new THREE.Vector3(14, 18, 6));
+  scene.background = two ? STAGE2D : STAGE3D;
+  document.querySelector(".stage").style.background = two ? "#f4efe6" : "";
+  controls.enableRotate = !two;
+  controls.target.copy(TARGET0); camera.position.copy(CAM0); camera.zoom = 1; camera.updateProjectionMatrix(); controls.update();
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === (two ? "2d" : "3d"))));
+  document.querySelector(".hint").textContent = two ? "滾輪縮放" : "拖曳旋轉 · 滾輪縮放";
+}
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode === "2d"));
+// 名牌下方顯示職稱：開關記在 localStorage（讀不到就預設不顯示）
+function setTitles(on) {
+  titlesOn = on; document.body.classList.toggle("show-titles", on);
+  document.getElementById("titles").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("office.titles", on ? "1" : "0"); } catch {}
+}
+document.getElementById("titles").onclick = () => setTitles(!document.body.classList.contains("show-titles"));
+try { setTitles(localStorage.getItem("office.titles") === "1"); } catch { setTitles(false); }
+// R2：部門標示開關，寫法照「職稱」；預設顯示，讀不到 localStorage 也是顯示
+function setDeptTags(on) {
+  document.body.classList.toggle("hide-dept-tags", !on);
+  document.getElementById("deptTags").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("office.deptTags", on ? "1" : "0"); } catch {}
+}
+const toggleDeptTags = () => setDeptTags(document.body.classList.contains("hide-dept-tags"));
+document.getElementById("deptTags").onclick = toggleDeptTags;
+try { setDeptTags(localStorage.getItem("office.deptTags") !== "0"); } catch { setDeptTags(true); }
+document.getElementById("cam").onclick = () => setMode(mode2d);
+try { if (localStorage.getItem("jo-mode") === "2d") setMode(true); } catch {}
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  const onKpi = document.getElementById("v-kpi").classList.contains("on");
+  if (t.dataset.v === "kpi" && onKpi) return;   // 已經在績效分頁：不重新載入，免得沒存的評分不見
+  if (t.dataset.v !== "kpi" && onKpi && !kpiMayLeave()) return;
+  document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
+  document.querySelectorAll(".view-tab").forEach(v => v.classList.toggle("on", v.id === "v-" + t.dataset.v));
+  if (t.dataset.v === "kpi") kpiLoad(kpi.range, kpi.start);
+});
+setInterval(() => document.getElementById("clock").textContent = now(), 1000);
+renderTeam();
+tick();
+
+/* ---------- 即時模式：接 server 的 SSE；網址加 ?demo 看全員示範 ---------- */
+const DEMO = new URLSearchParams(location.search).has("demo");
+document.getElementById("sub").textContent = DEMO ? "你的 AI 團隊 · 示範（模擬資料）" : "你的 AI 團隊 · 即時";
+if (!DEMO) for (const id of ["pause", "speed", "replay"]) document.getElementById(id).hidden = true;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const short = (s, n) => (s = String(s ?? "")).length > n ? s.slice(0, n) + "…" : s;
+let idleTimer, lastActive = 0, nextWander = 0;
+// 依工具決定走去哪：查筆記去知識庫、上網去研究室、寫程式去開發室、其他回自己座位
+function workSpot(e) {
+  if (e.vault) return "lib1";
+  if (/Write|Edit|Notebook/.test(e.name)) return "devDesk";
+  return "home";
+}
+// 沒事做時不要呆站：每 10–18 秒換個地方晃，偶爾點頭或揮手
+setInterval(() => {
+  const s = state.atlas;
+  if (DEMO || !s || s.moving || paused || !["idle", "done"].includes(s.s)) return;
+  const t = Date.now();
+  if (t - lastActive < 8000 || t < nextWander) return;
+  const here = s.target && Object.keys(SPOT).find(k => SPOT[k][0] === s.target.x && SPOT[k][1] === s.target.z);
+  const opts = WANDER.filter(k => k !== here), pick = opts[Math.floor(Math.random() * opts.length)];
+  moveTo("atlas", pick);
+  const owner = state.owner;
+  if (owner && pick === "pingpong" && t > (owner.talkUntil || 0)) moveTo("owner", "pingpong2");   // CEO 也來打一局
+  nextWander = t + (pick === "pool" || pick === "pingpong" ? 25000 : 10000) + Math.random() * 8000;
+  if (Math.random() < 0.3) setTimeout(() => emote("atlas", Math.random() < 0.5 ? "yes" : "wave"), 7000);
+}, 1000);
+// 部門同事閒著時也會起身走走（白板、書櫃、茶水間…），晃一陣子再回座位；被派工時 startWork 會叫他們回座位
+const STAFF_WANDER = ["whiteboard", "kanban", "designboard", "server", "shelf", "lib1", "lib2", "lib3", "meeting", "meeting2", "kitchen", "beanbag", "mktDesk"];
+const staffNext = {};
+const spotKey = (x, z) => `${x},${z}`;
+setInterval(() => {
+  if (DEMO || paused) return;
+  const t = Date.now();
+  const taken = new Set(Object.values(state).filter(s => s.target).map(s => spotKey(s.target.x, s.target.z)));   // 不要兩個人擠同一點
+  for (const id of staff) {
+    const s = state[id];
+    if (!s || s.moving || s.chat || !["idle", "done"].includes(s.s)) continue;
+    if (t < (staffNext[id] ??= t + 4000 + Math.random() * 20000)) continue;
+    const free = STAFF_WANDER.filter(k => !taken.has(spotKey(SPOT[k][0], SPOT[k][1])));
+    const pick = !atSpot(s, ...AGENTS[id].home) || !free.length ? "home" : free[Math.floor(Math.random() * free.length)];
+    moveTo(id, pick);
+    if (pick !== "home") taken.add(spotKey(SPOT[pick][0], SPOT[pick][1]));
+    staffNext[id] = t + (pick === "home" ? 20000 : 8000) + Math.random() * 15000;
+  }
+}, 1000);
+
+// 閒著的同事會湊在一起聊天：兩人走到聊天點、面對面輪流講話，講完各自晃回去；一有派工就散會
+const CHAT_SPOTS = [
+  [[10.6, -6.2], [11.8, -6.2]],   // 茶水間（R2：縮到東北角）
+  [[-6.4, 0.75], [-5.2, 0.75]],   // 部門之間的走道
+  [[7.3, -7.6], [8.5, -7.6]],     // 書櫃前
+  [[6.0, 4.6], [7.2, 4.6]],       // 休息區
+];
+// 每一則都有 kind：life（生活）或 work（專業）
+const CHATS = [
+  // 閒聊（不指定 a：任兩個有空的人都可以講）。全部是虛構的通用辦公室台詞
+  { kind: "life", lines: ["午餐要吃什麼？", "樓下的麵店，走吧"] },
+  { kind: "life", lines: ["你那個 bug 修好了嗎？", "修好了，在等 review", "那我等等幫你看"] },
+  { kind: "life", lines: ["咖啡機又沒豆了", "我等等去補"] },
+  { kind: "life", lines: ["要不要打一局桌球？", "等我這輪交卷再說"] },
+  { kind: "life", lines: ["今天的記憶檔寫了嗎？", "開工前就建好了", "不愧是你"] },
+  { kind: "life", lines: ["外面好像下雨了", "我有帶傘", "可以借我到門口嗎"] },
+  { kind: "life", lines: ["這盆植物誰在澆？", "輪流，今天輪到你", "……我現在去"] },
+  { kind: "life", lines: ["好想下班", "才下午三點耶"] },
+  // 生活性格台詞：a 是先開口的人（AGENTS 的 key）
+  { a: "dev", kind: "life", lines: ["我本機是好的啊", "…又來了", "真的！我截圖給你看"] },
+  { a: "dev", kind: "life", lines: ["你看，我把鍵盤換成靜音軸了", "有差嗎？", "我自己覺得有"] },
+  { a: "dev", kind: "life", lines: ["這個新工具好像不錯", "你又要裝了？", "先開個沙盒試試就好"] },
+  { a: "dev", kind: "life", lines: ["我寫了個小腳本幫我泡咖啡", "真的？", "沒有，它只會提醒我去泡"] },
+  { a: "review", kind: "life", lines: ["這家便當有排骨跟雞腿", "嗯？", "沒寫飯能不能加，邊界條件不清楚"] },
+  { a: "review", kind: "life", lines: ["我覺得明天會下雨", "證據呢？"] },
+  { a: "review", kind: "life", lines: ["這本書我看第二遍了", "這麼好看？", "第一遍在找錯字"] },
+  { a: "review", kind: "life", lines: ["你最近都很晚下班", "還好啦", "…記得吃飯，我只是隨便講講"] },
+  { a: "product", kind: "life", lines: ["所以這個的目標是什麼？", "我只是問你要不要喝飲料", "好，那優先順序呢"] },
+  { a: "product", kind: "life", lines: ["你試過這個新 App 嗎", "還沒", "來，幫我試三分鐘，我想看你卡在哪"] },
+  { a: "product", kind: "life", lines: ["我在排今天的待辦", "排了幾件？", "三件，其他的都先不做"] },
+  { a: "product", kind: "life", lines: ["這家早餐店的菜單好難懂", "不就點餐嗎", "流程可以少兩步"] },
+  { a: "admin", kind: "life", lines: ["你的拿鐵，少冰半糖", "妳怎麼知道", "這個我記下來了"] },
+  { a: "admin", kind: "life", lines: ["來，餅乾分你", "妳桌上怎麼永遠有零食", "補給站不能斷貨"] },
+  { a: "admin", kind: "life", lines: ["會議室的白板筆都沒水了", "又沒了？", "新的一盒放在櫃子第二格"] },
+  { a: "admin", kind: "life", lines: ["你今天的記憶檔寫了嗎？", "等等就寫", "我記下來了，下班前來檢查"] },
+  { a: "atlas", kind: "life", lines: ["聊得愉快嗎？", "啊，Atlas", "交卷時間快到了，我只是路過"] },
+  { a: "atlas", kind: "life", lines: ["今天的天氣適合專心", "你每天都這樣說", "所以每天都適合"] },
+  { a: "atlas", kind: "life", lines: ["明天的會議", "還沒排吧？", "已經安排好了"] },
+  { a: "atlas", kind: "life", lines: ["我整理了一下書櫃", "有找到什麼嗎？", "一本上個月就該還的書"] },
+  // 專業台詞：根據 agents/<部門>/AGENTS.md 的職責
+  { a: "atlas", kind: "work", lines: ["這份合約的驗收標準寫好了", "這麼快？", "交卷時我會逐條核對，請放心"] },
+  { a: "atlas", kind: "work", lines: ["回報「完成」不算完成", "那要怎樣？", "檔案在哪、測試跑過沒，請附上"] },
+  { a: "atlas", kind: "work", lines: ["這次派工已記進帳本", "連這也要記？", "沒記錄的事，等於沒發生過"] },
+  { a: "atlas", kind: "work", lines: ["老闆只需要看一個建議", "不給他選項嗎？", "比選項是我的事，拍板是他的"] },
+  { a: "atlas", kind: "work", lines: ["這件事超出我的權限", "那怎麼辦？", "已經交給老闆決定，我們繼續做別的"] },
+  { a: "dev", kind: "work", lines: ["測試全綠，可以送 review 了", "review 會很痛喔", "所以我多補了三個 edge case"] },
+  { a: "dev", kind: "work", lines: ["這個 bug 只在週一早上出現", "怎麼可能", "時區。又是時區"] },
+  { a: "dev", kind: "work", lines: ["spec 沒寫的我不會自己加", "不會手癢嗎？", "會，所以寫在回報裡問"] },
+  { a: "dev", kind: "work", lines: ["我把重複的那段抽成函式了", "改了幾個檔？", "一個。diff 越短越好審"] },
+  { a: "dev", kind: "work", lines: ["CI 又紅了", "你改了什麼？", "什麼都沒改……這才可怕"] },
+  { a: "review", kind: "work", lines: ["測試全過，不代表抓得到 bug", "不然呢？", "改掉一個符號還全過，就是假的"] },
+  { a: "review", kind: "work", lines: ["這個 PR 沒有回滾計畫", "應該不會壞吧", "「應該」不是證據"] },
+  { a: "review", kind: "work", lines: ["你說修好了", "對啊", "證據呢？給我檔名加行號"] },
+  { a: "review", kind: "work", lines: ["程式碼裡有一組金鑰", "測試用的啦", "測試用的也會被爬走"] },
+  { a: "review", kind: "work", lines: ["我只列問題，不幫忙改", "為什麼？", "我改了，誰來審我？"] },
+  { a: "product", kind: "work", lines: ["所以這個功能的目標是什麼？", "讓使用者開心", "這沒辦法驗收，換一個"] },
+  { a: "product", kind: "work", lines: ["這個 v1 不做", "可是很酷耶", "酷的放 v2，先證明有人要"] },
+  { a: "product", kind: "work", lines: ["驗收標準要寫到沒人得猜", "要寫多細？", "細到沒人能說「我以為」"] },
+  { a: "product", kind: "work", lines: ["我砍掉一半的需求", "大家沒意見？", "有，所以都寫進「不做」清單"] },
+  { a: "product", kind: "work", lines: ["上線後的數據出來了", "很多人用嗎？", "大家都卡在第二步，下版修這裡"] },
+  { a: "admin", kind: "work", lines: ["會議紀錄整理好了", "這麼快？", "決議跟待辦分開列，負責人也寫了"] },
+  { a: "admin", kind: "work", lines: ["信的草稿放你桌上了", "妳不順便寄出去？", "寄不寄是老闆決定，我負責寫好"] },
+  { a: "admin", kind: "work", lines: ["週報還差兩個部門的進度", "哪兩個？", "這個我記下來了，你是其中一個"] },
+  { a: "admin", kind: "work", lines: ["簡報第五頁的日期寫錯了", "妳連這也看得到？", "我連你的咖啡口味都記得"] },
+  { a: "admin", kind: "work", lines: ["這封信的語氣有點衝", "我只是想講清楚", "清楚可以，開頭先說謝謝"] },
+  // 跨部門工作對話（不指定 a）
+  { kind: "work", lines: ["spec 改了要先講啊", "驗收標準沒動", "那就好，我只改畫面"] },
+  { kind: "work", lines: ["這個改動 Bert 看過了嗎？", "還沒", "那先別合併"] },
+  { kind: "work", lines: ["你要的資料查到了", "來源呢？", "三個，連結都附上了"] },
+  { kind: "work", lines: ["週報數字跟上週對不起來", "統計口徑換了", "那要在報告裡寫出來"] },
+  { kind: "work", lines: ["這張圖可以用嗎？", "授權寫的是個人使用", "那我們重畫一張"] },
+  { kind: "work", lines: ["這個需求誰接？", "等 Atlas 派工", "他應該已經安排好了"] },
+];
+const chatLine = (id, text) => { const b = state[id].bubble; b.textContent = text; b.classList.add("show"); state[id].talkUntil = Date.now() + 2400; };
+const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let chatting = false;
+// R2：先抽這一輪是 work 還是 life，再從那一類裡抽；
+// 專屬台詞只在本人有空時抽（Atlas 不在 staff 裡，也能來串門子）；那一類都沒有能用的就退回另一類。rand、free 可以換掉（office.e2e 用固定序列）
+function pickChat(rand = Math.random, free = freeToChat) {
+  const want = rand() < 0.5 ? "work" : "life", ok = c => !c.a || free(c.a);
+  let opts = CHATS.filter(c => c.kind === want && ok(c));
+  if (!opts.length) opts = CHATS.filter(c => c.kind !== want && ok(c));
+  return opts.length ? opts[Math.min(opts.length - 1, Math.floor(rand() * opts.length))] : null;
+}
+async function smallTalk() {
+  const pool = staff.filter(freeToChat).sort(() => Math.random() - 0.5);
+  if (pool.length < 2) return;
+  const pick = pickChat(); if (!pick) return;
+  const lines = pick.lines;
+  const a = pick.a || pool[0], b = pool.find(id => id !== a);
+  chatting = true;
+  const [pa, pb] = CHAT_SPOTS[Math.floor(Math.random() * CHAT_SPOTS.length)];
+  const ok = () => [a, b].every(id => state[id].chat && ["idle", "done"].includes(state[id].s));
+  SPOT.chatA = [pa[0], pa[1], Math.PI / 2]; SPOT.chatB = [pb[0], pb[1], -Math.PI / 2];   // 左邊的人面向右、右邊的面向左
+  state[a].chat = state[b].chat = true;
+  moveTo(a, "chatA"); moveTo(b, "chatB");
+  for (let i = 0; i < 60 && ok() && (state[a].moving || state[b].moving); i++) await wait(500);
+  if (ok()) { emote(a, "wave"); await wait(1200); }
+  for (let i = 0; i < lines.length && ok(); i++) {
+    const who = i % 2 ? b : a;
+    chatLine(who, lines[i]); await wait(2800); hush(who); await wait(400);
+  }
+  if (ok()) emote(b, "yes");
+  for (const id of [a, b]) { state[id].chat = false; staffNext[id] = Date.now() + 3000 + Math.random() * 3000; }   // 聊完晃回座位
+  if (!staff.includes(a) && freeToChat(a)) moveTo(a, "home");   // 不會自己閒晃的人（Atlas）直接回座
+  chatting = false;
+}
+setInterval(() => { if (!DEMO && !paused && !chatting && Math.random() < 0.3) smallTalk(); }, 6000);
+
+Object.assign(window.office, { moveTo, state, smallTalk });   // 方便在 console 測試
+
+function setOnline(on) {
+  if (!on) { status("atlas", "offline", "Atlas 沒有在跑"); hush("atlas"); }
+  else if (state.atlas.s === "offline") status("atlas", "idle", "—");
+}
+
+// 已建立的同事（AGENTS 裡有 type 的）。部門 id（./dept 用的名字）→ 辦公室裡的 id。
+const staff = Object.keys(AGENTS).filter(id => AGENTS[id].type);
+const byType = Object.fromEntries(staff.map(id => [AGENTS[id].type, id]));
+const deptBusy = new Set();  // 部門 session 正在工作的同事（server 看 dept 的鎖決定）
+const deptChatting = new Set();   // 其中是在回老闆訊息的（./dept chat 或辦公室訊息）
+// 同事的地毯：坐在別人部門的（例如 Bert 坐在開發部）用 zone；同一塊地毯還有人在忙就不關
+const zoneOf = id => AGENTS[id].zone || id;
+// library 這塊地毯有兩個用途：Atlas 查筆記庫，以及 zone 設成 "library" 的部門被派工。亮不亮 = 兩個條件的 OR，
+// 任何一邊結束時都不能把另一邊正在用的地毯關掉
+let atlasVault = false;   // Atlas 這一輪最近一次呼叫的工具是查筆記庫
+const zoneBusy = z => staff.some(id => zoneOf(id) === z && deptBusy.has(id)) || (z === "library" && atlasVault);
+const staffRoom = (who, on) => room(zoneOf(who), on || zoneBusy(zoneOf(who)));
+function finish(who, ts, fx, ok = true) {
+  status(who, ok ? "done" : "idle", ok ? "已交回結果" : "這次沒交出結果");
+  ev("SubagentStop", who, ok ? "完成，已交回 Atlas" : "結束但沒交出結果，Atlas 會處理", false, ts);
+  if (fx) { staffRoom(who, false); hush(who); if (ok) emote(who, "thumbs"); }
+}
+function startWork(who, desc, ts, fx) {
+  ev("SubagentStart", who, `接到派工：${esc(desc)}`, false, ts);
+  status(who, "working", desc || "處理派工");
+  if (fx) { dispatch("atlas", who); staffRoom(who, true); moveTo(who, "home"); say(who, esc(desc || "收到，開工")); say("atlas", "派工給 " + esc(AGENTS[who].name)); }
+}
+
+// ---------- 點員工：資訊卡＋傳訊息 ----------
+const threads = {};      // 辦公室 id → 跟老闆的對話 [{ from: "owner" | "them", text }]
+let cardId = null, cardInfo = null, atlasDm = false;   // atlasDm：Atlas 正在回一則辦公室訊息
+const $ = id => document.getElementById(id);
+const deptOf = id => AGENTS[id]?.type;
+const canMessage = id => id === "atlas" || !!deptOf(id);
+function addMsg(id, from, text) {
+  const t = (threads[id] ??= []);
+  t.push({ from, text });
+  if (t.length > 30) t.shift();
+  if (cardId === id) renderCard();
+}
+async function loadInfo(id) {
+  const key = id === "atlas" ? "atlas" : deptOf(id);
+  if (!key) return;
+  try { const info = await (await fetch(`/api/person?id=${encodeURIComponent(key)}`)).json(); if (cardId === id) { cardInfo = info; renderCard(); } } catch {}
+}
+function openCard(id) {
+  if (!AGENTS[id] || !state[id]) return;
+  cardId = id; cardInfo = null; $("pNote").textContent = "";
+  $("person").hidden = false; renderCard(); loadInfo(id);
+}
+function closeCard() { cardId = null; cardInfo = null; $("person").hidden = true; }
+function renderCard() {
+  const id = cardId, a = AGENTS[id], s = state[id];
+  if (!id) return;
+  $("person").style.setProperty("--c", a.color);
+  $("pAv").textContent = a.m; $("pName").textContent = a.name;
+  $("pRole").textContent = `${a.title} · ${a.role.replace(/（[^）]*）$/, "")} · ${LABEL[s.s] || s.s}`;
+  const parts = [`<div><h4>現在</h4>${esc(s.task && s.task !== "—" ? s.task : "沒有進行中的工作")}</div>`];
+  const recent = stats.thoughts.filter(x => x.id === id).slice(0, 4);   // 已經轉義過的文字
+  if (recent.length) parts.push(`<div><h4>最近動態</h4><ul>${recent.map(r => `<li>${r.tool ? `<b>${r.tool}</b> ` : ""}${r.text}</li>`).join("")}</ul></div>`);
+  if (cardInfo?.dispatches?.length) parts.push(`<div><h4>最近派工</h4><ul>${cardInfo.dispatches.map(d => `<li>${esc((d.at || "").slice(5, 16).replace("T", " "))} ${esc(d.task)}</li>`).join("")}</ul></div>`);
+  if (cardInfo?.last) parts.push(`<div><h4>最近一次結果 · ${esc(cardInfo.last.at)}${cardInfo.last.ok ? "" : " · 失敗"}</h4>${esc(cardInfo.last.text)}</div>`);
+  const th = threads[id] || [];
+  if (th.length) parts.push(`<div><h4>跟你的對話</h4><div class="thread">${th.map(m => `<div class="msg ${m.from === "owner" ? "me" : "bot"}">${esc(m.text).replace(/\n/g, "<br>")}</div>`).join("")}</div></div>`);
+  $("pBody").innerHTML = parts.join("");
+  $("pBody").scrollTop = $("pBody").scrollHeight;
+  const busy = id !== "atlas" && deptBusy.has(id), off = id === "atlas" && s.s === "offline";
+  $("pForm").hidden = DEMO || !canMessage(id);
+  $("pInput").disabled = $("pSend").disabled = busy || off;
+  $("pInput").placeholder = `傳訊息給 ${a.name}…（Enter 送出，Shift+Enter 換行）`;
+  if (!$("pNote").dataset.err) $("pNote").textContent = DEMO || !canMessage(id) ? "" : busy ? (deptChatting.has(id) ? `${a.name} 正在回你…` : `${a.name} 正在忙，做完才能傳訊息。`) : off ? "Atlas 離線中。"
+    : id === "atlas" ? "跟在 Discord 交辦一樣，回覆會顯示在這裡。" : `直接進 ${a.name} 的對話；這件事 Atlas 不會追蹤。`;
+}
+$("pForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const id = cardId, text = $("pInput").value.trim();
+  if (!id || !text) return;
+  $("pSend").disabled = true; delete $("pNote").dataset.err;
+  const fail = msg => { $("pNote").dataset.err = 1; $("pNote").textContent = msg; };
+  try {
+    const r = await fetch("/api/message", { method: "POST", headers: { "Content-Type": "application/json", "X-Office": "1" }, body: JSON.stringify({ to: id === "atlas" ? "atlas" : deptOf(id), text }) });
+    if (r.status === 202) $("pInput").value = "";
+    else fail(r.status === 409 ? `${AGENTS[id].name} 正在忙，等一下再傳。` : r.status === 503 ? "Atlas 離線中。" : "沒送出去，再試一次。");
+  } catch { fail("連不到辦公室 server。"); }
+  if (cardId === id) renderCard();
+});
+$("pInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("pForm").requestSubmit(); } });
+$("pInput").addEventListener("input", () => { if ($("pNote").dataset.err) { delete $("pNote").dataset.err; renderCard(); } });
+$("pClose").onclick = closeCard;
+addEventListener("keydown", e => { if (e.key === "Escape" && cardId) closeCard(); });
+// 點名牌或點人物都會開資訊卡；拖曳旋轉視角不算點
+labelRenderer.domElement.addEventListener("click", e => { const t = e.target.closest(".name") && e.target.closest(".tag"); if (t) openCard(t.dataset.id); });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function agentAt(e) {   // 滑鼠底下是哪個人（沒有就 null）
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  let o = ray.intersectObjects(Object.values(state).map(x => x.root), true)[0]?.object;
+  while (o && !o.userData.officeId) o = o.parent;
+  return o ? o.userData.officeId : null;
+}
+let downAt = null;
+renderer.domElement.addEventListener("pointerdown", e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  downAt = null;
+  const id = agentAt(e);
+  if (id) openCard(id);
+});
+// 滑過人物：游標變手指，提示可以點開資訊卡
+let hoverId = null, lastMove = 0;
+const setHover = id => {
+  if (id === hoverId) return;
+  hoverId = id;
+  renderer.domElement.style.cursor = id ? "pointer" : "";
+};
+renderer.domElement.addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse" || e.buttons || e.timeStamp - lastMove < 60) return;   // 拖曳旋轉時不算
+  lastMove = e.timeStamp;
+  setHover(agentAt(e));
+});
+renderer.domElement.addEventListener("pointerleave", () => setHover(null));
+
+function onLive(e, replay) {
+  const fx = !replay;
+  switch (e.kind) {
+    case "online": setOnline(e.value); return;
+    case "prompt":
+      atlasDm = e.from === "辦公室";   // 之後 Atlas 說的話收進他的資訊卡，直到這一輪結束
+      if (atlasDm) addMsg("atlas", "owner", e.text);
+      stats.tasks++; chat("me", esc(e.text));
+      ev("UserPromptSubmit", "you", `${esc(e.from)}：${esc(short(e.text, 80))}`, false, e.ts);
+      status("atlas", "thinking", "處理你的訊息");
+      if (fx) { hubPing = 1.2; room("atlas", true); say("owner", esc(short(e.text, 60))); state.owner.talkUntil = Date.now() + 5000; moveTo("owner", "home"); say("atlas", "收到"); moveTo("atlas", "inbox"); }
+      break;
+    case "thinking": status("atlas", "thinking"); break;
+    case "tool_result": status("atlas", "thinking"); break;
+    case "tool":
+      if (e.vault) stats.vault++;
+      ev("PreToolUse", "atlas", `${esc(e.name)} · ${esc(e.summary)}`, true, e.ts);
+      status("atlas", "working", e.vault ? "查筆記庫" : e.name);
+      atlasVault = !!e.vault;
+      if (fx) { say("atlas", esc(e.summary), esc(e.name)); room("library", zoneBusy("library")); moveTo("atlas", workSpot(e)); }
+      break;
+    case "reply":
+      if (atlasDm) addMsg("atlas", "them", e.text);
+      chat("bot", esc(e.text).replace(/\n/g, "<br>"));
+      ev("Reply", "atlas", "回覆：" + esc(short(e.text, 60)), false, e.ts);
+      if (fx) { toast("Atlas 回應了", short(e.text, 40)); moveTo("atlas", "inbox"); emote("atlas", "wave"); say("atlas", esc(short(e.text, 70))); }
+      break;
+    case "text": if (atlasDm) addMsg("atlas", "them", e.full || e.text); if (fx) say("atlas", esc(e.text)); break;
+    case "dm": {   // 辦公室裡直接傳給部門的訊息與回覆（/api/message）
+      const who = byType[e.agent];
+      if (!who || !state[who]) break;
+      addMsg(who, e.from === "owner" ? "owner" : "them", e.text);
+      if (e.from !== "owner") { ev("Reply", who, "回覆老闆：" + esc(short(e.text, 60)), false, e.ts); if (fx) say(who, esc(short(e.text, 120))); }
+      break;
+    }
+    case "dispatch":   // 臨時 sub-agent（部門工作走 ./dept，見 dept_busy）
+      ev("SubagentStart", "atlas", `開臨時幫手 ${esc(e.agent)}：${esc(e.desc)}`, false, e.ts);
+      break;
+    case "dept_busy": {   // 部門 session 開工／交卷（./dept send 的鎖）
+      const who = byType[e.agent];
+      if (!who || !state[who]) break;
+      if (e.value && e.chat) {   // ./dept chat：老闆直接找這個部門聊，不是 Atlas 派工
+        deptBusy.add(who); deptChatting.add(who); status(who, "working", "跟老闆對話");
+        ev("SubagentStart", who, "老闆直接來對話", false, e.ts);
+        if (fx) { staffRoom(who, true); moveTo(who, "home"); say(who, "老闆來找我聊"); }
+      } else if (e.value) { stats.dispatch++; deptBusy.add(who); startWork(who, e.desc, e.ts, fx); }
+      else if (e.chat) {
+        deptChatting.delete(who);
+        if (deptBusy.delete(who)) { status(who, "idle", "—"); ev("SubagentStop", who, "跟老闆聊完了", false, e.ts); if (fx) staffRoom(who, false); }   // 不收對話框：剛回老闆的話要留著
+      } else if (deptBusy.delete(who)) finish(who, e.ts, fx, e.ok);
+      if (!e.value && cardId === who) loadInfo(who);
+      break;
+    }
+    case "dept_tool": {
+      const who = byType[e.agent];
+      if (!who || !state[who]) break;
+      if (e.vault) stats.vault++;
+      ev("PreToolUse", who, `${esc(e.name)} · ${esc(e.summary)}`, true, e.ts);
+      status(who, "working", e.vault ? "查筆記庫" : e.name);
+      if (fx) say(who, esc(e.summary), esc(e.name));
+      break;
+    }
+    case "done": {
+      atlasDm = false;
+      ev("Stop", "atlas", "這一輪完成", false, e.ts);
+      status("atlas", "done", "等你下一個指令");
+      for (const id of staff) if (state[id] && state[id].s !== "idle" && !deptBusy.has(id)) { status(id, "idle", "—"); if (fx) { staffRoom(id, false); hush(id); moveTo(id, "home"); } }
+      atlasVault = false;
+      if (fx) { emote("atlas", "thumbs"); room("atlas", false); room("library", zoneBusy("library")); moveTo("atlas", "home"); hush("owner"); }
+      break;
+    }
+  }
+  if (fx) {
+    lastActive = Date.now();
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (state.atlas.s !== "offline") { status("atlas", "idle", "—"); hush("atlas"); } }, 90000);
+  }
+}
+
+function live() {
+  const es = new EventSource("/events");
+  es.onmessage = m => {
+    const d = JSON.parse(m.data);
+    if (d.kind !== "replay") return onLive(d, false);
+    reset();
+    for (const e of d.events) onLive(e, true);
+    const last = d.events.at(-1);
+    if (!last || Date.now() - new Date(last.ts) > 90000) status("atlas", "idle", "—");
+    setOnline(d.online);
+  };
+  es.onerror = () => status("atlas", "offline", "連不到辦公室 server");
+}
+
+/* ---------- 績效分頁：數字由 server 算（dashboard/kpi.mjs），這裡只負責顯示與打分 ---------- */
+const kpi = { range: "week", start: null, data: null, cards: {}, seq: 0 };
+const KPI_LEAVE = "有未儲存的評分，確定離開？";
+const KPI_CAT = { done: "完成", active: "進行中", failed: "失敗", stuck: "卡住", cancelled: "取消" };
+// 名字、職稱、顏色都從 AGENTS 取（只有一份）；server 加了新部門但這裡還沒有，就先顯示 id
+const kpiWho = id => (id === "atlas" ? AGENTS.atlas : Object.values(AGENTS).find(a => a.type === id)) || { name: id, role: "", m: String(id || "?")[0], color: "#8a8f98" };
+const kpiDur = ms => { if (ms === null || ms === undefined) return "—"; const m = Math.round(ms / 60000); return m > 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分` : `${m} 分`; };
+const kpiSavedAt = iso => `${iso.slice(5, 7)}/${iso.slice(8, 10)} ${iso.slice(11, 16)}`;
+const kpiDirty = id => { const c = kpi.cards[id]; return !!c && (c.score !== (c.saved?.score ?? null) || c.comment !== (c.saved?.comment ?? "")); };
+const kpiMayLeave = () => !Object.keys(kpi.cards).some(kpiDirty) || confirm(KPI_LEAVE);
+
+async function kpiLoad(range, start) {
+  const seq = ++kpi.seq, msg = document.getElementById("kMsg");
+  let data;
+  try {
+    const r = await fetch(`/api/kpi?range=${range}` + (start ? `&start=${start}` : ""));
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+  } catch (e) {
+    if (seq !== kpi.seq) return;
+    msg.hidden = false; msg.textContent = `讀取失敗（${e.message}）：辦公室 server 可能還沒重啟成新版`;
+    document.getElementById("kCards").innerHTML = ""; kpi.cards = {};
+    return;
+  }
+  if (seq !== kpi.seq) return;   // 連按切換時只畫最後一次
+  Object.assign(kpi, { range: data.range, start: data.start, data, cards: {} });
+  msg.hidden = !data.scores_error; msg.textContent = data.scores_error ? "評分檔讀取失敗（runtime/kpi/scores.json 壞掉），先不能儲存" : "";
+  document.querySelectorAll("[data-range]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.range === data.range)));
+  document.getElementById("kLabel").textContent = data.range === "week" ? `${data.start} – ${data.end.slice(5)}` : `${data.start.slice(0, 4)} 年 ${+data.start.slice(5, 7)} 月`;
+  document.getElementById("kPrev").disabled = !data.prev_start;
+  document.getElementById("kNext").disabled = !data.next_start;
+  for (const p of data.people) kpi.cards[p.id] = { saved: p.score, score: p.score?.score ?? null, comment: p.score?.comment ?? "" };
+  document.getElementById("kCards").innerHTML = data.people.map(kpiCard).join("");
+  for (const p of data.people) kpiSync(p.id);
+}
+
+function kpiArtifacts(list) {
+  if (!list.length) return "—";
+  return list.map(a => a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`
+    : a.in_runs ? `${esc(a.name)}（尚未產出）` : esc(a.path)).join("、");
+}
+function kpiTask(t, atlas) {
+  const chip = `<span class="kchip ${esc(t.category)}" title="${esc(t.state ?? t.category)}">${KPI_CAT[t.category] || esc(t.category)}</span>`;
+  const cls = t.category === "cancelled" ? ' class="kcancel"' : "";
+  if (atlas) return `<li${cls}><div class="kt-h"><span class="kt-title">${esc(t.title)}</span>${chip}</div><div class="kt-sub">${esc(t.run_id)}</div>
+    <div class="kt-row"><span class="k">任務</span>${t.tasks.map(x => `${esc(x.task_id)} ${esc(kpiWho(x.owner).name)} ${KPI_CAT[x.category] || esc(x.category)}`).join("、") || "—"}</div>
+    <div class="kt-row"><span class="k">結論</span>${esc(t.verdict_text) || "—"}</div></li>`;
+  const verdict = t.category === "done" || t.category === "failed" ? (t.verdict_text ? esc(t.verdict_text) : "（未記錄）") : "—";
+  return `<li${cls}><div class="kt-h"><span class="kt-title">${esc(t.title)}</span>${chip}</div><div class="kt-sub">${esc(t.run_id)} · ${esc(t.task_id)}</div>
+    <div class="kt-row"><span class="k">交付物</span>${kpiArtifacts(t.artifacts)}</div>
+    <div class="kt-row"><span class="k">驗收結論</span>${verdict}</div></li>`;
+}
+function kpiCard(p) {
+  const a = kpiWho(p.id), m = p.metrics, atlas = p.id === "atlas";
+  const nums = [["接了", m.received], ["完成", m.done], ["退回重做", m.reworked], ["失敗或卡住", m.failed_or_stuck], ["平均花多久", kpiDur(m.avg_ms)]];
+  if (m.first_pass) nums.push(["一次通過 Bert", m.first_pass.total ? `${m.first_pass.pass}/${m.first_pass.total}（${Math.round(m.first_pass.pass / m.first_pass.total * 100)}%）` : "—"]);
+  if ("ledger_incomplete" in m) nums.push(["帳本不完整", m.ledger_incomplete]);
+  const cancelled = p.tasks.filter(t => t.category === "cancelled").length;   // 取消的照列但不算進數字，摘要直接講清楚
+  const list = p.tasks.length
+    ? `<details><summary>任務 ${p.tasks.length} 件${cancelled ? `（含取消 ${cancelled} 件，不計入數字）` : ""}</summary><ul class="ktasks">${p.tasks.map(t => kpiTask(t, atlas)).join("")}</ul></details>`
+    : `<p class="kempty">這段期間沒有任務</p>`;
+  return `<article class="kcard" data-person="${esc(p.id)}" style="--c:${esc(a.color)}">
+    <header><div class="mav">${esc(a.m)}</div><div><div class="n">${esc(a.name)}</div><div class="t">${esc(a.role)}</div></div></header>
+    <div class="knums">${nums.map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>
+    ${list}
+    <div class="kscore">
+      <div class="kstars" role="radiogroup" aria-label="${esc(a.name)} 的分數">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-score="${n}">${n}</button>`).join("")}</div>
+      <textarea maxlength="1000" aria-label="${esc(a.name)} 的評語" placeholder="評語（選填）"></textarea>
+      <div class="ksave"><button type="button" class="btn" data-save>儲存</button><span class="kstatus" aria-live="polite"></span></div>
+    </div>
+  </article>`;
+}
+// 把 kpi.cards[id] 的狀態畫到卡片上（分數、評語、儲存鈕、狀態文字）
+function kpiSync(id, status) {
+  const el = document.querySelector(`.kcard[data-person="${CSS.escape(id)}"]`), c = kpi.cards[id];
+  if (!el || !c) return;
+  el.querySelectorAll("[data-score]").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.score === c.score)));
+  const ta = el.querySelector("textarea"); if (ta.value !== c.comment) ta.value = c.comment;
+  el.querySelector("[data-save]").disabled = !kpiDirty(id) || !!kpi.data?.scores_error || c.saving;
+  el.querySelector(".kstatus").textContent = status || (kpiDirty(id) ? "未儲存" : c.saved?.updated_at ? `已儲存 ${kpiSavedAt(c.saved.updated_at)}` : "尚未評分");
+}
+async function kpiSave(id) {
+  const c = kpi.cards[id], body = { range: kpi.range, start: kpi.start, person: id, score: c.score, comment: c.comment };
+  c.saving = true; kpiSync(id, "儲存中…");
+  try {
+    const r = await fetch("/api/kpi/score", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    const { updated_at } = await r.json();
+    c.saving = false;
+    if (kpi.cards[id] !== c) return;   // 存的時候已經換期間了
+    c.saved = { score: body.score, comment: body.comment, updated_at };
+    kpiSync(id);
+  } catch {
+    c.saving = false;
+    if (kpi.cards[id] !== c) return;   // 已經換期間了：失敗訊息不能顯示在別期的卡片上
+    kpiSync(id, "儲存失敗，請再試一次");   // 欄位內容保留
+  }
+}
+document.getElementById("kCards").addEventListener("click", e => {
+  const card = e.target.closest(".kcard"); if (!card) return;
+  const id = card.dataset.person, c = kpi.cards[id];
+  const star = e.target.closest("[data-score]");
+  if (star) { const n = +star.dataset.score; c.score = c.score === n ? null : n; kpiSync(id); }   // 再按一次已選的就取消
+  if (e.target.closest("[data-save]")) kpiSave(id);
+});
+document.getElementById("kCards").addEventListener("input", e => {
+  const card = e.target.closest(".kcard"); if (!card || e.target.tagName !== "TEXTAREA") return;
+  kpi.cards[card.dataset.person].comment = e.target.value; kpiSync(card.dataset.person);
+});
+document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => {
+  if (b.dataset.range === kpi.range || !kpi.data || !kpiMayLeave()) return;
+  kpiLoad(b.dataset.range, kpi.data.current[b.dataset.range]);
+});
+document.getElementById("kPrev").onclick = () => kpi.data?.prev_start && kpiMayLeave() && kpiLoad(kpi.range, kpi.data.prev_start);
+document.getElementById("kNext").onclick = () => kpi.data?.next_start && kpiMayLeave() && kpiLoad(kpi.range, kpi.data.next_start);
+
+/* ---------- 背景音樂：dashboard/assets/music（CC0，見 LICENSE-music.txt）。預設關；記住開關與音量 ---------- */
+// 狀態：off 關／playing 播放中／waiting 上次是開，等使用者第一次互動（瀏覽器擋自動播放）／failed 都播不了
+// 播放清單由 server 的 /api/music 決定（本機才有的第 3 首存在時才會列出）；拿不到就用 repo 裡的兩首
+let MUSIC = [{ url: "/assets/music/holizna-poor-but-happy.mp3", type: "audio/mpeg" }, { url: "/assets/music/omfgdude-lofi-hip-hop-loop.ogg", type: 'audio/ogg; codecs="vorbis"' }];
+const music = { audio: new Audio(), list: [], i: 0, state: "off", want: false, netFails: 0, bad: new Set() };   // bad：解不了而拿掉的曲目   // want：使用者要聽（還沒真的播起來也算）
+const mPlay = document.getElementById("mPlay"), mVol = document.getElementById("mVol");
+music.audio.preload = "none";   // 沒按播放就不下載
+const musicList = () => MUSIC.filter(t => music.audio.canPlayType(t.type) && !music.bad.has(t.url)).map(t => t.url);
+// 頁面載入時先拿清單（很小），按播放時才能在同一個 click 裡直接 play()（Safari 不允許等 fetch 之後才播）
+fetch("/api/music").then(r => r.ok ? r.json() : null).then(d => {
+  const ok = Array.isArray(d?.tracks) && d.tracks.length && d.tracks.every(t => typeof t?.url === "string" && t.url.startsWith("/assets/music/") && typeof t.type === "string");
+  if (!ok) return;
+  MUSIC = d.tracks;
+  // 清單晚回來、使用者已經先開始聽（用的是預設兩首）：換成新清單，目前這首繼續播，下一首起照新清單（N3）
+  if (music.list.length) {
+    const cur = music.list[music.i];
+    music.list = musicList();
+    const i = music.list.indexOf(cur);
+    music.i = i >= 0 ? i : 0;
+    music.audio.loop = music.list.length === 1;
+  }
+}).catch(() => {});
+function musicPrefs() {
+  try {
+    const d = JSON.parse(localStorage.getItem("jo-music"));
+    return { on: d?.on === true, vol: typeof d?.vol === "number" && d.vol >= 0 && d.vol <= 100 ? d.vol : 40 };
+  } catch { return { on: false, vol: 40 }; }
+}
+function musicSave() { try { localStorage.setItem("jo-music", JSON.stringify({ on: music.state === "playing" || music.state === "waiting", vol: +mVol.value })); } catch {} }
+function musicRender() {
+  const [text, pressed] = { off: ["♪ 音樂：關", false], playing: ["❚❚ 播放中", true], waiting: ["♪ 點任一處開始播放", true], failed: ["♪ 無法播放", false] }[music.state];
+  mPlay.textContent = text; mPlay.setAttribute("aria-pressed", String(pressed)); mPlay.dataset.state = music.state;
+}
+function musicTrack(i) {
+  music.i = i; music.audio.src = music.list[i];
+  music.audio.loop = music.list.length === 1;   // 只剩一首就原地循環，不重新請求
+}
+// 等第一次互動：pointerup／touchend／keydown 才有 user activation。不用 once：play 被擋就繼續等下一次
+const musicWake = e => { if (music.state === "waiting" && !e.target.closest?.("#mPlay")) musicStart(); };
+const WAKE = ["pointerup", "touchend", "keydown"];
+function musicWait(on) { for (const t of WAKE) document[on ? "addEventListener" : "removeEventListener"](t, musicWake, true); }
+function musicStart() {
+  music.want = true;
+  if (!music.list.length) music.list = musicList();
+  if (!music.list.length) { music.want = false; music.state = "failed"; musicWait(false); musicRender(); return; }
+  if (!music.audio.src) musicTrack(0);
+  music.audio.play().then(() => { if (!music.want) return; music.state = "playing"; musicWait(false); musicRender(); musicSave(); })   // 已經放棄（failed）就不要再改回播放中
+    .catch(e => { if (e?.name === "NotAllowedError") { music.state = "waiting"; musicWait(true); musicRender(); } });   // 其他錯誤交給 error 事件換下一首
+}
+mPlay.onclick = () => {
+  if (music.state === "playing") { music.want = false; music.audio.pause(); music.state = "off"; musicWait(false); musicRender(); musicSave(); }
+  else musicStart();   // off／failed：開始；waiting：按鈕本身就是互動，直接開始
+};
+mVol.oninput = () => { music.audio.volume = +mVol.value / 100; musicSave(); };
+// 下一首走 musicStart：在背景分頁被擋時會變成「等互動」，不會假裝在播
+music.audio.addEventListener("ended", () => { if (music.list.length > 1) { musicTrack((music.i + 1) % music.list.length); musicStart(); } });
+// 按鈕狀態跟著 audio 本身走：媒體鍵、AirPods、系統的「正在播放」暫停／播放也會同步（播完一首時的 pause 不算）
+music.audio.addEventListener("playing", () => {
+  music.netFails = 0; music.want = true;
+  if (music.state !== "playing") { music.state = "playing"; musicWait(false); musicRender(); musicSave(); }
+});
+music.audio.addEventListener("pause", () => {
+  if (music.audio.ended || music.state !== "playing") return;
+  music.want = false; music.state = "off"; musicRender(); musicSave();
+});
+// 讀不到或解不了：解不了（3 解碼失敗、4 格式不支援）才從清單拿掉；網路錯誤（例如 server 重啟）保留這首、換下一首
+music.audio.addEventListener("error", () => {
+  if (!music.audio.src || !music.list.length) return;
+  const code = music.audio.error?.code;
+  if (code === 3 || code === 4) music.bad.add(music.list.splice(music.i, 1)[0]);
+  else if (++music.netFails >= music.list.length) {   // 每一首都連不到：先停下來，清單保留，下次按播放再試
+    music.netFails = 0; music.want = false; music.state = "failed"; music.audio.pause(); musicWait(false); musicRender(); musicSave(); return;
+  } else music.i++;
+  if (!music.list.length) { music.want = false; music.audio.removeAttribute("src"); music.state = "failed"; musicWait(false); musicRender(); musicSave(); return; }
+  musicTrack(music.i % music.list.length);
+  if (music.want) musicStart();
+});
+{
+  const p = musicPrefs();
+  mVol.value = p.vol; music.audio.volume = p.vol / 100;
+  if (p.on) { music.state = "waiting"; musicWait(true); }
+  musicRender();
+}
+// ?test：讓 office.e2e 用跟畫面同一份資料檢查繞路與地毯（平常不掛）
+if (new URLSearchParams(location.search).has("test")) window.__office = { scene, THREE, DEPT_TITLE, onLive, HUB_TEXT: hubText, CHATS, pickChat, LIB_SHELVES, ROOM_TAGS, ROOMS, OBSTACLES, NODES, FLOOR, PAD, route, segHits, seatExit, SPOT, AGENTS, CHAT_SPOTS, zones, state, PODS, BANKS, SEAT, EXIT, CELLS, SPARE, ribbonPhase: () => RIBBONS[0].m.rotation.x, setPaused: v => { paused = v; },
+  kickWander: () => { for (const id of staff) staffNext[id] = 0; } };   // 只開放「讓大家馬上開始閒晃」，不直接改 staffNext
+const cast = DEMO ? Object.keys(AGENTS) : ["atlas", "owner", ...staff];
+const loadChar = name => (loadChar[name] ??= loader.loadAsync(CHARS + name + ".glb"));
+Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].head && loadChar(AGENTS[id].head)])))
+  .then(models => {
+    cast.forEach((id, i) => makeAgent(id, models[i][0], models[i][1]));
+    document.getElementById("loading").classList.add("hide");
+    DEMO ? loop() : live();
+  })
+  .catch(err => {
+    console.error(err);
+    document.getElementById("loading").textContent = "3D 載入失敗：three.js 需要網路連線到 cdn.jsdelivr.net";
+  });
+
+</script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+#!/bin/bash
+# 部門 agent 的常駐 session。
+# 每個部門有固定的 session id，派工時用 claude -p --resume 接著同一段對話，所以 Tom 記得上次做過什麼。
+# 用法：
+#   ./dept send <部門> <task 檔>    把 task contract 交給該部門，做完印出交卷內容（Atlas 用背景執行）；失敗時 exit 1
+#   ./dept status                  各部門的 session、context 大小、是否忙碌、最近一次派工
+#   ./dept reset <部門>            換一段新的 session（舊 id 記在 runtime/depts/<部門>/previous-sessions.txt）
+#   ./dept chat <部門>             老闆直接進那個部門的 session 對話（同一段對話；聊天時 Atlas 派工會收到 BUSY）
+#   ./dept ask <部門> <訊息檔>      老闆從辦公室頁面傳一則訊息給部門，印出回覆（同 send，但不是派工）
+# 部門：dev-agent(Tom) review-agent(Bert) bond(Nora) lucy(Linda)。新增部門見 docs/ADD-DEPARTMENT.md
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+VAULT="${OFFICE_VAULT:-$DIR}"
+DEPTS="dev-agent review-agent bond lucy"
+MCP_DEPTS="dev-agent review-agent"   # 需要 Playwright 瀏覽器的部門；其他部門不載入 MCP，派工比較快
+source "$DIR/scripts/session-lib.sh"
+
+agent_name() { echo "agent-office:$1"; }   # plugin/.claude-plugin/plugin.json 的 name
+check() {
+  local d; for d in $DEPTS; do [ "$d" = "$1" ] && return 0; done
+  echo "不認識的部門：${1}（可用：${DEPTS}）" >&2; exit 2
+}
+id_file() { echo "$DIR/agents/$1/.session-id"; }
+lock_dir() { echo "$DIR/runtime/depts/$1/lock"; }
+# 部門 session 以自己的工作區為 cwd，紀錄跟老闆在筆記庫開的 session 分開
+dept_cwd() { echo "$DIR/agents/$1"; }
+
+# lock 裡記著 dept 本身與 claude 的 pid；兩個都不在了就是殘留的鎖
+lock_alive() {
+  local l p; l="$(lock_dir "$1")"
+  for p in $(cat "$l/pid" "$l/claude.pid" 2>/dev/null || true); do kill -0 "$p" 2>/dev/null && return 0; done
+  return 1
+}
+take_lock() {
+  local l; l="$(lock_dir "$1")"
+  mkdir "$l" 2>/dev/null && return 0
+  # 有 pid 但程式都不在了，或建鎖後一分鐘還沒寫 pid（建到一半就中斷）→ 殘留的鎖
+  if ! lock_alive "$1" && { [ -f "$l/pid" ] || [ $(( $(date +%s) - $(stat -f %m "$l" 2>/dev/null || stat -c %Y "$l") )) -gt 60 ]; }; then
+    echo "（清掉 $1 上次中斷留下的鎖：$(cat "$l/task" 2>/dev/null || true)）" >&2
+    rm -rf "$l"; mkdir "$l" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+# send 與 chat 共用：部門的 session、人設、外掛與工具（結果放在 DEPT_ARGS，cwd 放在 DEPT_CWD）
+dept_args() {
+  local dept="$1" id
+  [ -f "$(id_file "$dept")" ] || uuidgen | tr 'A-Z' 'a-z' > "$(id_file "$dept")"
+  id="$(cat "$(id_file "$dept")")"; DEPT_ID="$id"; DEPT_CWD="$(dept_cwd "$dept")"
+  session_args "$DEPT_CWD" "$id"
+  DEPT_ARGS=("${SESSION_ARGS[@]}" --agent "$(agent_name "$dept")" --plugin-dir "$DIR/plugin" --add-dir "$VAULT" --add-dir "$DIR" --strict-mcp-config)
+  if [[ " $MCP_DEPTS " == *" $dept "* ]]; then DEPT_ARGS+=(--mcp-config "$DIR/plugin/.mcp.json"); fi
+  DEPT_ARGS+=(--dangerously-skip-permissions)
+}
+
+# 部門目前 session 的 context 大小（單位 K，整數）；沒有 session 或讀不到就印「-」，不讓 status／send 失敗。
+# 只讀 jsonl 尾端 3MB（Tom 的檔案上百 MB），往回找最後一筆有 usage、不是 sidechain 的 assistant 行：input + cache_read + cache_creation
+ctx_k() {
+  local f; f="$(id_file "$1")"; [ -f "$f" ] || { echo -; return 0; }
+  python3 - "$(project_dir "$(dept_cwd "$1")")/$(cat "$f").jsonl" <<'PY' 2>/dev/null || echo -
+import json, os, sys
+try:
+    with open(sys.argv[1], "rb") as fh:
+        fh.seek(max(0, os.path.getsize(sys.argv[1]) - (3 << 20)))
+        lines = fh.read().splitlines()
+    for ln in reversed(lines):
+        if b'"usage"' not in ln:
+            continue
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue   # 第一行可能被切一半
+        u = (d.get("message") or {}).get("usage") if isinstance(d, dict) else None
+        if d.get("type") != "assistant" or d.get("isSidechain") or not isinstance(u, dict):
+            continue
+        n = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        print(round(n / 1000)); sys.exit(0)
+except Exception:
+    pass
+print("-")
+PY
+}
+
+send() { run_turn "$1" "$2" send; }
+ask() { run_turn "$1" "$2" ask; }
+
+# 部門跑一輪：send = Atlas 派工（task contract）；ask = 老闆從辦公室直接傳的訊息（鎖標成 chat，辦公室顯示成「跟老闆對話」）
+run_turn() {
+  local dept="$1" task="$2" kind="$3"
+  check "$dept"; [ -f "$task" ] || { echo "找不到 task 檔：$task" >&2; exit 2; }
+  task="$(cd "$(dirname "$task")" && pwd)/$(basename "$task")"   # 後面會 cd，先轉成絕對路徑
+  local run="$DIR/runtime/depts/$dept" lock; lock="$(lock_dir "$dept")"; mkdir -p "$run"
+  # 同一個 session 不能同時被兩個程式接續：忙碌就拒絕（agent-dispatch 的 duplicate guard）
+  take_lock "$dept" || { echo "BUSY: $dept 還在處理上一件（$(cat "$lock/task" 2>/dev/null || true)）。等它交卷，不要重派。" >&2; exit 3; }
+  local label="$task" header="ATLAS 派工（task contract：${task}）
+回報紀律（所有部門）：最終回覆 ≤ 15 行，只寫 status、verdict、artifact 路徑、blocker，細節寫進 artifact。截圖存檔就好，只在需要判斷時 Read 一張，而且先縮小；長輸出只看尾端或 grep，大檔用 sed -n 讀需要的片段。"
+  # context 超過 200K 又換了 run（contract 所在資料夾跟上一筆派工不同）→ 交卷第二行提示建議 reset；不自動 reset，由 Atlas 決定
+  local hint="" k prev
+  if [ "$kind" = send ]; then
+    k="$(ctx_k "$dept")"
+    prev="$(grep $'\t/' "$run/dispatches.tsv" 2>/dev/null | tail -1 | cut -f3 || true)"   # 只看派工（第三欄是 task 路徑），不看聊天
+    if [ "$k" != - ] && [ "$k" -gt 200 ] && [ -n "$prev" ] && [ "$(dirname "$prev")" != "$(dirname "$task")" ]; then
+      hint="建議 reset：${dept} context ${k}K，上一件是 $(basename "$(dirname "$prev")")"
+    fi
+  fi
+  if [ "$kind" = ask ]; then
+    label="（老闆辦公室訊息）"; echo chat > "$lock/kind"
+    header="老闆在辦公室頁面直接傳訊息給你（不是 ATLAS 派工）。直接回覆老闆，盡量簡短：回覆會顯示在辦公室的小卡片上。"
+  fi
+  echo "$label" > "$lock/task"; echo $$ > "$lock/pid"
+  cpid=""   # 全域：signal trap 要讀得到
+  trap "rm -rf '$lock'" EXIT   # 現在就展開：EXIT 時 local 變數已經不在
+  trap 'if [ -n "$cpid" ]; then kill "$cpid" 2>/dev/null || true; fi; exit 143' TERM HUP INT   # 被中止時連 claude 一起停，鎖才不會騙人
+
+  dept_args "$dept"
+  local id="$DEPT_ID" cwd="$DEPT_CWD" stamp; stamp="$(date +%Y%m%d-%H%M%S)"
+  local out="$run/$stamp.json" err="$run/$stamp.err"
+  printf '%s\t%s\t%s\n' "$(date +%FT%T)" "$id" "$label" >> "$run/dispatches.tsv"
+
+  cd "$cwd"
+  claude -p "$header
+
+$(cat "$task")" "${DEPT_ARGS[@]}" --output-format json < /dev/null > "$out" 2> "$err" &
+  cpid=$!; echo "$cpid" > "$lock/claude.pid"
+  local rc=0; wait "$cpid" || rc=$?
+
+  # 交卷：第一行固定是 session_key，Atlas 記進 ledger；有「建議 reset」提示就放第二行；部門出錯或沒有輸出就 exit 1
+  python3 - "$out" "$err" "$id" "$rc" "$hint" <<'PY'
+import json, sys
+out, err, sid, rc, hint = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
+try:
+    d = json.load(open(out))
+except Exception:
+    d = None
+if not isinstance(d, dict):
+    tail = open(err, errors="replace").read()[-800:].strip()
+    print("session_key: %s  is_error: True  exit: %s" % (sid, rc))
+    if hint: print(hint)
+    print("部門沒有交出結果（claude 結束碼 %s）。%s" % (rc, tail))
+    sys.exit(1)
+print("session_key: %s  is_error: %s  turns: %s" % (d.get("session_id") or sid, d.get("is_error"), d.get("num_turns")))
+if hint: print(hint)
+print(d.get("result") or "")
+sys.exit(1 if d.get("is_error") or rc else 0)
+PY
+}
+
+status() {
+  local d f id busy l last ctx
+  for d in $DEPTS; do
+    id="-"; busy="idle"
+    f="$(id_file "$d")"; [ -f "$f" ] && id="$(cat "$f")"
+    l="$(lock_dir "$d")"
+    if [ -d "$l" ]; then
+      if lock_alive "$d"; then busy="BUSY: $(cat "$l/task" 2>/dev/null || true)"; else busy="（殘留的鎖，下次派工會自動清掉）"; fi
+    fi
+    last="$(tail -1 "$DIR/runtime/depts/$d/dispatches.tsv" 2>/dev/null | cut -f1,3 || true)"
+    ctx="$(ctx_k "$d")"; [ "$ctx" = - ] || ctx="${ctx}K"
+    printf '%-15s %-36s %-6s %s  %s\n' "$d" "$id" "$ctx" "$busy" "${last:-（尚未派工）}"
+  done
+}
+
+# 老闆直接跟部門對話：接進同一段 session、同一個人設。聊天期間占著派工鎖（kind=chat），
+# Atlas 這時派工會收到 BUSY；辦公室也看得出是在跟老闆聊，不是在做派工
+chat() {
+  local dept="$1"; check "$dept"
+  local run="$DIR/runtime/depts/$dept" lock; lock="$(lock_dir "$dept")"; mkdir -p "$run"
+  take_lock "$dept" || { echo "$dept 正在處理別的事（$(cat "$lock/task" 2>/dev/null || true)），等它做完再聊。看狀態：./dept status" >&2; exit 3; }
+  echo "（老闆直接對話）" > "$lock/task"; echo chat > "$lock/kind"; echo $$ > "$lock/pid"
+  trap "rm -rf '$lock'" EXIT
+  dept_args "$dept"
+  printf '%s\t%s\t%s\n' "$(date +%FT%T)" "$DEPT_ID" "（老闆直接對話）" >> "$run/dispatches.tsv"
+  cd "$DEPT_CWD"
+  echo "進入 $dept 的 session。離開：輸入 /exit，或連按兩次 Ctrl-C。"
+  claude "${DEPT_ARGS[@]}" || true
+}
+
+reset() {
+  check "$1"; local f; f="$(id_file "$1")"
+  if [ -d "$(lock_dir "$1")" ] && lock_alive "$1"; then echo "$1 正在工作，不能重置" >&2; exit 3; fi
+  mkdir -p "$DIR/runtime/depts/$1"
+  if [ -f "$f" ]; then printf '%s\t%s\n' "$(date +%FT%T)" "$(cat "$f")" >> "$DIR/runtime/depts/$1/previous-sessions.txt"; rm "$f"; fi
+  echo "$1 下次派工會開新的 session。"
+}
+
+# 包成 main 並在同一行 exit：bash 執行前就讀完整支檔案，執行中 dept 被改寫也不會讀到殘段
+main() {
+  case "${1:-}" in
+    send) send "${2:?部門}" "${3:?task 檔}" ;;
+    status) status ;;
+    reset) reset "${2:?部門}" ;;
+    chat) chat "${2:?部門}" ;;
+    ask) ask "${2:?部門}" "${3:?訊息檔}" ;;
+    *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+  esac
+}
+main "$@"; exit $?

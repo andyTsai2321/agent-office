@@ -1,0 +1,10 @@
+.session-id
+node_modules/
+kenney-packs/
+dashboard/lineup.jpg
+/runtime/
+workspace/memory/
+agents/*/memory/
+agents/*/.session-id
+# 只放在自己電腦上的素材（例如自己的背景音樂 extra.ogg）：整個資料夾不進 git
+dashboard/assets/music/local/
