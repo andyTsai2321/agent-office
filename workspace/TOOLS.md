@@ -1,64 +1,80 @@
-# TOOLS.md
+# TOOLS.md：Atlas 在 Desktop 的工具備忘
 
-## 對外聊天
+## 開 session 前
 
-### Discord
-- 收到頻道訊息：用 Discord plugin 的 `reply` 工具回覆。
-- 主動通知用的 chat id：`<YOUR_DISCORD_CHAT_ID>`
-  - 由使用者自己填。
-  - 沒用 Discord 就不用填。
+- 專案根目錄 = `workspace/` 的上一層。
+- 開 Atlas session 時，要把專案根目錄加進可用的資料夾。
+- 沒加的話，讀不到 `agents/`、`team.json`、`runtime/`。
 
-### fakechat
-- 本機測試用的聊天室。
-- 網址：`localhost:8787`
-- 啟動：
+## 工具一覽
 
-```bash
-./atlas up fakechat
-```
+| 用途 | 工具 | 重點 |
+|---|---|---|
+| 找部門 | `ListAgents` | 預設只列最近活躍的 20 個 session |
+| 派工、交卷 | `SendMessage` | 用 session 名稱 `<名字>｜<部門>` |
+| 查排程 | `CronList` | Desktop 開著才會跑 |
+| 建排程 | `CronCreate` | 7 天後過期 |
+| 派工帳本 | `python3 skills/agent-dispatch/scripts/ledger.py` | `init`／`update` |
 
-## 部門（dept）
+## 找部門：`ListAgents`
 
-| 指令 | 用途 |
-|---|---|
-| `./dept send <id> <task 檔>` | 派工給部門。背景執行，等它交卷。 |
-| `./dept status` | 看 session、context 大小、忙不忙、最近一次派工。 |
-| `./dept reset <id>` | 換新 session。舊 id 記在 `runtime/depts/<id>/previous-sessions.txt`。 |
+- 預設只列最近活躍的 20 個 session。
+- 部門太久沒用，可能不在名單裡。
+- 遇到這種情況：
+  1. 請老闆點一下那個部門的 session。
+  2. 或避免跟大量其他 session 混在一起。
 
-### 派工帳本
-- 初始化：
+## 派工與交卷：`SendMessage`
 
-```bash
-python3 plugin/skills/agent-dispatch/scripts/ledger.py init
-```
+- 收件對象用 session 名稱：`<名字>｜<部門>`。
+- 封存的 session 收不到訊息。
 
-- 更新：
+## 排程：`CronList`／`CronCreate`
 
-```bash
-python3 plugin/skills/agent-dispatch/scripts/ledger.py update
-```
-
-- 詳細用法：看 `plugin/skills/agent-dispatch/SKILL.md`。
-
-### Playwright
-- 只有 `MCP_DEPTS` 裡的部門會載入。
-- 預設：`dev-agent`、`review-agent`。
+- `CronList`：查現有排程。
+- `CronCreate`：建新排程。
+- Desktop 開著才會跑。
+- 建立後 7 天過期。
 
 ## 辦公室畫面
-- 網址：`http://127.0.0.1:4545`
-- Port 由 `OFFICE_PORT` 設定。
-- 「績效」分頁：看各部門的數字。
 
-## 自己重啟
-- 改了 `workspace/` 的規則之後執行：
+- 設定位置：`workspace/.claude/launch.json` 裡的 `office` 設定。
+- 啟動指令：`node ../dashboard/server.mjs`，port `4545`。
+- 用 Desktop 的預覽窗格啟動。
+- 網址：
+  - 辦公室：`http://localhost:4545/`
+  - 外型一覽：`http://localhost:4545/lineup`
+- 資料來源：Atlas 和部門的 session 紀錄（`~/.claude/projects/`）。
 
-```bash
-./atlas restart
-```
+## 派工帳本：`ledger.py`
 
-## 筆記庫
-- 位置：`OFFICE_VAULT`（Atlas 的工作目錄）。
-- 只讀。
-- 要改：先問老闆。
+- 指令：`python3 skills/agent-dispatch/scripts/ledger.py`
+- 子指令：`init`、`update`。
+- 用法見 `skills/agent-dispatch/SKILL.md`。
 
-> 上面的相對路徑都以 agent-office 資料夾為準；`OFFICE_VAULT` 設到別處時，先 `cd` 回 agent-office 再執行。
+## Skills
+
+- `workspace/.claude/skills` 指向專案根目錄的 `skills/`。
+- 目前有：
+  - `agent-dispatch`
+  - `summarize`
+
+## 知識庫（選填）
+
+- 老闆把資料夾加進 session 後才能讀。
+- 只讀，不改裡面的檔。
+
+## 多個 session 改同一個檔
+
+適用：`team.json`、ledger 等共用檔。
+
+1. 改之前重新讀一次。
+2. 只改自己那一段。
+3. ledger 一律用 `ledger.py` 改，不直接編輯。
+
+## 報告範本
+
+| 報告 | 範本 |
+|---|---|
+| 開發完成報告 | `templates/completion-report.md` |
+| 審查報告 | `templates/review-report.md` |

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "office",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["../dashboard/server.mjs"],
+      "port": 4545
+    }
+  ]
+}

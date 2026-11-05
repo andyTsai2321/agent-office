@@ -1,5 +1,0 @@
-{
-  "name": "agent-office",
-  "version": "0.1.0",
-  "description": "Agent Office：預設的部門 agent 與派工 skill，只在 Atlas 與部門的 session 載入。"
-}
