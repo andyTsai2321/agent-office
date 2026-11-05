@@ -50,9 +50,9 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
    - Atlas 先問這個人的個性、職責、要用的工具（每題都附建議，可以回「照建議」）；
    - 用 `cp -R` 複製 `agents/_template/`，照你的回答填好；
    - 把這個人加進 `team.json`；
-   - 幫他開 session：Desktop 會跳出卡片，你按同意。也可以自己開：資料夾選 `agents/<id>/`，名稱用 `<名字>｜<部門>`。
-4. **整理側欄。** 建一個分區（例如「Agent Office」），把 Atlas 和各部門放進去。
-5. **關掉自動封存。** 封存的 session 收不到訊息。Atlas 預設只看得到最近活躍的 20 個 session，所以辦公室的 session 不要跟一大堆其他 session 混在一起。
+   - 幫他開 session：用 `start_session` 開在 Atlas 底下（巢狀的 side session，不是用完即丟的 sub-agent），側欄會掛在 Atlas 下面。開不了的話你也可以自己開：資料夾選 `agents/<id>/`，名稱用 `<名字>｜<部門>`。
+4. **整理側欄。** Atlas 會建一個群組（例如「辦公室」），把自己和各部門放進去；沒建的話你也可以自己建。
+5. **關掉自動封存。** 封存的 session 收不到訊息。Atlas 那段對話封存時，掛在底下的部門也會跟著封存；換一段新的 Atlas 時，請它把部門重開一次。Atlas 預設只看得到最近活躍的 20 個 session，所以辦公室的 session 不要跟一大堆其他 session 混在一起。
 6. **健檢排程。** Atlas 每次開工都會檢查排程，沒有就自己建（`HEARTBEAT.md`）。排程只在 Desktop 開著時才會跑，而且 **7 天後會過期**；所以 Atlas 每次開工都會再檢查一次，過期了就補建。
 7. **試派一件小事。** 例如「請助理把這段話整理成三個重點」。確認三件事：那個人的 session 有開工、做完有傳回 Atlas、Atlas 驗收後有回覆你。
 
@@ -61,8 +61,9 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 - **交辦只跟 Atlas 說。** 如果你直接在部門的 session 交代事情，Atlas 不會追蹤，也不會驗收。
 - **看部門在做什麼：** 點側欄的那個 session，就是他完整的工作過程。
 - **辦公室畫面：** 跟 Atlas 說「打開辦公室畫面」，他會用 Desktop 的預覽窗格開 http://localhost:4545/（設定在 `workspace/.claude/launch.json`）。
-  - 部門處理訊息時，人物會回到座位工作；
-  - 點人物或名牌，會出現資訊卡（職稱、部門、負責什麼、最近在做什麼）；
+  - 做事時人物都坐在自己的座位；老闆和 Atlas 有自己的辦公室，閒著時大約每 4 分鐘才出來走一次；
+  - Atlas 在等你批准權限（紅）或等你回覆（黃）時，頭上會出現提示泡泡；
+  - 點人物或名牌，會出現資訊卡（職稱、部門、負責什麼、最近在做什麼；部門還有 context 血條：<200K 綠、200–350K 黃、≥350K 紅）；
   - 畫面只能看，不能從這裡下指令；
   - `?demo` 是示範用的模擬畫面；`/lineup` 列出所有人物外型。
 - **對話太長：** Claude 會自動壓縮。真的卡住，請 Atlas 幫那個部門開新的 session（名稱不變），記憶檔都還在。
@@ -112,7 +113,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-node dashboard/derive.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 

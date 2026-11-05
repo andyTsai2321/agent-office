@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 每週自我改進報告：讀每個 agent 的 self-improving/corrections.md 和 archive/，
 // 用事件行的日期算數字（不讓 LLM 數），印出要傳給老闆的那則訊息。Atlas 的 HEARTBEAT 每週一早上跑，沒跑到就下一次健檢補發。
+// 加上 runtime/runs/*/dispatch-ledger.json 的分級（三級各幾件、出包幾件；這段期間有分級的 task 才印）。
 // 用法：node skills/self-improving/report.mjs [--since YYYY-MM-DD] [--now <ISO 時間>] [--root <專案根目錄>]
 //   範圍是「--since 之後的隔天」到「今天」（Asia/Taipei），兩端都算；--since 是上次報告的日期，所以同一天不會算兩次。
 //   沒給 --since 就是最近 7 天（今天往前 6 天）。--now 讓測試固定時間。
@@ -51,10 +52,40 @@ export function collect(root) {
   add("Atlas", path.join(root, "workspace", "self-improving"));
   const ad = path.join(root, "agents");
   if (fs.existsSync(ad)) for (const id of fs.readdirSync(ad).sort()) add(id, path.join(ad, id, "self-improving"));
-  return { agents, bad };
+  return { agents, bad, tasks: collectTasks(root) };
 }
 
-export function report({ agents, bad }, since, today) {
+// 派工帳本 → 每個 (run, task) 一筆：分級（ledger.py --tier）、狀態變化的日期、有沒有出包（被退件 rejected 或要求修改 revision_required）。
+// 讀不了的帳本跳過，不讓報告跟著壞。
+const SLIP = new Set(["rejected", "revision_required"]);
+export function collectTasks(root) {
+  const runs = path.join(root, "runtime", "runs"), tasks = [];
+  if (!fs.existsSync(runs)) return tasks;
+  for (const run of fs.readdirSync(runs).sort()) {
+    let d;
+    try { d = JSON.parse(fs.readFileSync(path.join(runs, run, "dispatch-ledger.json"), "utf8")); } catch { continue; }
+    for (const t of Array.isArray(d?.tasks) ? d.tasks : []) {
+      const h = Array.isArray(t?.state_history) ? t.state_history : [];
+      tasks.push({ run, id: t?.task_id, tier: ["🟢", "🟡", "🔴"].includes(t?.tier) ? t.tier : null,
+        dates: h.filter((x) => typeof x?.ts === "string").map((x) => taipeiDate(new Date(x.ts))), slipped: h.some((x) => SLIP.has(x?.to)) });
+    }
+  }
+  return tasks;
+}
+
+// 分級那一行；這段期間沒有分級的 task → null
+export function tierLine(tasks, inRange) {
+  const n = { "🟢": 0, "🟡": 0, "🔴": 0 }, oops = [];
+  for (const t of tasks) {
+    if (!t.tier || !t.dates.some(inRange)) continue;
+    n[t.tier]++;
+    if (t.slipped) oops.push(`${t.run}/${t.id}`);
+  }
+  if (!n["🟢"] && !n["🟡"] && !n["🔴"]) return null;
+  return `- 分級：🟢 ${n["🟢"]} 件、🟡 ${n["🟡"]} 件、🔴 ${n["🔴"]} 件；出包 ${oops.length} 件${oops.length ? "（" + oops.slice(0, 3).join("、") + (oops.length > 3 ? " 等" : "") + "）" : ""}`;
+}
+
+export function report({ agents, bad, tasks = [] }, since, today) {
   const from = addDays(since, 1);
   const inRange = (d) => d > since && d <= today;   // ponytail: YYYY-MM-DD 字串比較就是日期比較
   const neu = [], used = [], again = [], promoted = [], retired = [], decide = [];
@@ -73,9 +104,11 @@ export function report({ agents, bad }, since, today) {
     if (n("淘汰")) retired.push(tag);
   }
   const range = `${md(from)}–${md(today)}`;
+  const tiers = tierLine(tasks, inRange);
   const lines = [];
   if (!neu.length && !used.length && !again.length && !retired.length) {
     lines.push(`這週沒有新的糾正，也沒有再犯（${range}）`);
+    if (tiers) lines.push(tiers);
   } else {
     const again_n = again.reduce((x, y) => x + y, 0);
     lines.push(`這週學到什麼（${range}）`);
@@ -83,6 +116,7 @@ export function report({ agents, bad }, since, today) {
     lines.push(`- 有用到：${used.length ? used.join("、") : "無"}`);
     lines.push(`- 再犯：${again_n} 次${promoted.length ? " → " + promoted.join("、") : ""}`);
     lines.push(`- 淘汰：${retired.length}${retired.length ? "（" + retired.join("、") + "）" : ""}`);
+    if (tiers) lines.push(tiers);
     lines.push(`- 需要你決定：${decide.length ? decide.join("、") : "無"}`);
   }
   if (bad.length) lines.push(`格式有問題：${bad.join("、")}`);

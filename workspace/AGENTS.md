@@ -6,7 +6,7 @@
 |---|---|
 | Atlas | Desktop「Code」分頁裡名稱叫 Atlas 的 session，資料夾是 `workspace/` |
 | 專案根目錄 | `workspace/` 的上一層；下面的路徑都相對於專案根目錄 |
-| 部門 | 側欄裡一直開著的 session，名稱「<名字>｜<部門>」，資料夾 `agents/<id>/` |
+| 部門 | 側欄裡一直開著、掛在 Atlas 底下的 session（side session），名稱「<名字>｜<部門>」，資料夾 `agents/<id>/` |
 | 名單 | `team.json` |
 | 初始狀態 | 範本一開始沒有任何部門 |
 
@@ -85,22 +85,37 @@ cd ..
    - 位置：`departments` 底下對應部門的 `people`。
    - 欄位：`id`、`name`、`title`、`does`（負責什麼）。
    - 選填：`model`（辦公室外型，見 http://localhost:4545/lineup）。
-4. 開 session：
-   - 用 Desktop 開新 session 的功能。Desktop 會跳卡片，老闆按同意。
-   - 做不到就請老闆自己在 Code 分頁開：
-     - 資料夾選 `agents/<id>/`
-     - 名稱「<名字>｜<部門>」
-     - 權限模式跟 Atlas 同一類
+4. 開 session（見下一節「部門 session 掛在 Atlas 底下」）。
 5. 用 `ListAgents` 確認看得到這個 session，再建下一個人。
+
+### 部門 session 掛在 Atlas 底下
+
+部門是 Desktop 用 `start_session` 開、在側欄掛在 Atlas 底下的 session（side session）。**不是** `Agent` 工具的 sub-agent：sub-agent 用完就丟、側欄看不到，不能拿來做部門工作。
+
+1. **開：** 每個部門用 `start_session` 開一個：
+   - `initiation: "user_asked"`、`cwd` = `<專案根目錄>/agents/<id>/`、`use_worktree: false`，名稱「<名字>｜<部門>」。
+   - **掛在 Atlas 底下（巢狀），不要 detach。**
+   - 開場訊息只叫它照自己的 AGENTS.md「開工」讀角色檔和記憶，用一行自我介紹，然後待命。
+   - 做不到（例如 Desktop 不讓開）→ 請老闆自己在 Code 分頁開：資料夾選 `agents/<id>/`、名稱「<名字>｜<部門>」、權限模式跟 Atlas 同一類。
+2. **側欄：** 開好後把部門 session 放進一個群組（例如「辦公室」），Atlas 自己這段對話也放進去。
+3. **派工：** 照「派工」用 `SendMessage`。部門做完會用 `SendMessage` 傳回；掛在底下的部門回完一輪，Atlas 也會收到通知。兩個講的是同一件交件，只驗收一次。
+4. **封存：** Atlas 這段對話封存時，掛在底下的部門 session 會跟著封存。換一段新的 Atlas 時，照第 1、2 步把每個部門重開一次（`team.json` 有名單）。
 
 ## 派工
 
 細節看 `skills/agent-dispatch/SKILL.md`。
 
-### 要不要開 run
+### 要不要開 run：三級制
 
-- 小事自己做。
-- 要部門做的才開 run。
+寫 contract 前先分級，寫進 contract 和 ledger（`--tier`）。拿不準就選高一級。
+
+| 級 | 什麼事 | 誰做 |
+|---|---|---|
+| 🟢 小事 | 搬檔、備份已經做好的東西、私人 repo 的文字、例行設定檔、一兩行的修正 | Atlas 自己做、自己驗，不開 run（記在今天的 memory） |
+| 🟡 一般 | 私人或自用、可以復原的程式和腳本 | 部門做、自己測，不經審查；Atlas 抽查結果 |
+| 🔴 重要 | 正式上線、公開的 repo、個資、付款、第三方授權、資安、大改版或新產品 | 部門做，團隊裡有審查的人就先給他審，Atlas 才驗收 |
+
+- 🟡、🔴 一律交給部門；「很小」「我做比較快」不是理由。
 - 同一件事派之前，先看 ledger。
 
 ### 開 run
@@ -110,6 +125,7 @@ cd ..
 3. ledger 先記 `planned`（還沒送出）：
    - `--worker <id>`
    - `--session-key` 用 session 名稱「<名字>｜<部門>」
+   - `--tier`：`🟢`／`🟡`／`🔴`（見「三級制」）
    - `--si-seen`：在專案根目錄先跑 `bash skills/self-improving/si-seen.sh agents/<id>/self-improving`，把印出的值（例如 `R1/C3`）帶進來。驗收時拿來比對部門讀到的版本
 
 ### 送出前先確認部門收得到
@@ -117,7 +133,7 @@ cd ..
 1. 用 `ListAgents` 找「<名字>｜<部門>」。
 2. **找不到，或那個 session 已封存 → 不要送：**
    - ledger 記 `transport_failed`，`--reason` 寫原因（找不到／已封存）；
-   - **馬上**告訴老闆，請他二選一：在側欄解除封存那個 session，或在 Code 分頁重開一個（資料夾 `agents/<id>/`、名稱「<名字>｜<部門>」、權限模式跟 Atlas 同一類）。
+   - **馬上**告訴老闆，請他二選一：在側欄解除封存那個 session，或讓 Atlas 照「部門 session 掛在 Atlas 底下」重開一個。
    - 提醒老闆：`ListAgents` 預設只列最近活躍的 20 個 session，找不到不一定是不存在，請他點一下那個 session 讓它變成活躍的。
    - 老闆處理好之後，從「送出」重來。
 
@@ -145,7 +161,7 @@ cd ..
 
 - 照 contract 的驗收標準逐條核對。
 - 只認證據：檔案、測試輸出、截圖。
-- 團隊裡有審查的人：開發類交付先給他審。
+- 🔴 而且團隊裡有審查的人：先給他審，再驗收。🟡 不用審，Atlas 自己抽查。
 
 | 結果 | 狀態 | 下一步 |
 |---|---|---|

@@ -69,6 +69,55 @@ export function derive(o) {
   return [];
 }
 
+// ---------- 卡住泡泡：Atlas 在等權限／等老闆 ----------
+// 判斷規則搬自 pixel-agents（https://github.com/pixel-agents-hq/pixel-agents，MIT License，Copyright (c) pixel-agents contributors）
+//   server/src/transcriptParser.ts、timerManager.ts、constants.ts：PERMISSION_TIMER_DELAY_MS = 7000、TEXT_IDLE_DELAY_MS = 5000、
+//   permissionExemptTools = Task／Agent／AskUserQuestion。只搬規則，沒搬它的 timer 架構：這裡每次 poll 用時間差算。
+// 多加一條：session 的 permission-mode 是 bypassPermissions 就不會等權限，不判「等權限」。
+export const PERMISSION_WAIT_MS = 7000, TEXT_IDLE_MS = 5000;
+const PERM_EXEMPT = new Set(["Task", "Agent", "AskUserQuestion"]);
+export const newWait = () => ({ pending: new Map(), text: false, at: 0, bypass: false });
+// 吃一筆 jsonl 紀錄，更新等待狀態（at = 這筆的時間，ms）
+export function trackWait(w, o, at) {
+  if (!o || o.isSidechain) return w;
+  if (o.type === "permission-mode") { w.bypass = o.permissionMode === "bypassPermissions"; return w; }
+  const c = o.message?.content;
+  if (o.type === "assistant" && Array.isArray(c)) {
+    const tools = c.filter(b => b.type === "tool_use");
+    if (tools.length) { for (const b of tools) w.pending.set(b.id, b.name); w.text = false; }
+    else if (c.some(b => b.type === "text" && b.text?.trim())) w.text = true;
+    else return w;   // 只有 thinking：不算動靜的終點
+    w.at = at;
+  } else if (o.type === "user" && !o.isMeta) {
+    const results = Array.isArray(c) ? c.filter(b => b.type === "tool_result") : [];
+    if (results.length) for (const b of results) w.pending.delete(b.tool_use_id);
+    else { w.pending.clear(); w.text = false; }   // 新的一句話：新的一輪
+    w.at = at;
+  }
+  return w;
+}
+// "perm"（有非豁免工具超過 7 秒沒結果）、"owner"（最後是文字回覆、5 秒沒動靜）、null（正常）
+export function waitState(w, now) {
+  if (!w.bypass && [...w.pending.values()].some(n => !PERM_EXEMPT.has(n)) && now - w.at >= PERMISSION_WAIT_MS) return "perm";
+  if (w.text && !w.pending.size && now - w.at >= TEXT_IDLE_MS) return "owner";
+  return null;
+}
+const atlasWait = { file: null, w: newWait(), value: null };
+function pollWait(file) {
+  const v = file ? waitState(atlasWait.w, Date.now()) : null;
+  if (v !== atlasWait.value) { atlasWait.value = v; push({ kind: "wait", value: v, ts: new Date().toISOString() }); }
+}
+
+// ---------- 部門 context 大小（K tokens）：最後一筆主對話 assistant 紀錄的 input + cache_read + cache_creation ----------
+export function ctxK(records) {
+  for (let i = records.length - 1; i >= 0; i--) {
+    const o = records[i], u = o?.message?.usage;
+    if (o?.type !== "assistant" || o.isSidechain || !u) continue;
+    return Math.round(((u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)) / 1000);
+  }
+  return null;
+}
+
 // Desktop 版：部門是側欄裡一直開著的 session。收到一則訊息（user 紀錄）就是開工，回完（end_turn）就是交卷
 const isTurnStart = o => o?.type === "user" && !o.isMeta && !o.isSidechain
   && !(Array.isArray(o.message?.content) && o.message.content.some(b => b.type === "tool_result"));
@@ -147,7 +196,10 @@ function pollDept(d) {
 }
 const ATLAS_DIR = projOf(path.join(ROOT, "workspace"));   // Atlas 的 Desktop session 開在 workspace/
 function poll() {
-  follow("atlas", process.env.OFFICE_SESSION_FILE || latest(ATLAS_DIR), derive);
+  const file = process.env.OFFICE_SESSION_FILE || latest(ATLAS_DIR);
+  if (atlasWait.file !== file) Object.assign(atlasWait, { file, w: newWait() });
+  follow("atlas", file, o => (trackWait(atlasWait.w, o, Date.parse(o?.timestamp) || Date.now()), derive(o)));
+  pollWait(file);
   deptIds().forEach(pollDept);
 }
 setInterval(poll, 500);
@@ -166,7 +218,7 @@ export const server = http.createServer((req, res) => {
   if (!isLocalHost(req.headers.host)) return res.writeHead(403).end();
   if (req.url === "/events") {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
-    res.write(`data: ${JSON.stringify({ kind: "replay", events, online })}\n\n`);
+    res.write(`data: ${JSON.stringify({ kind: "replay", events, online, wait: atlasWait.value })}\n\n`);
     clients.add(res);
     req.on("close", () => clients.delete(res));
     return;
@@ -185,6 +237,10 @@ export const server = http.createServer((req, res) => {
   if (req.url === "/team.json") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(JSON.stringify({ departments: readTeam() }));
+  }
+  if (req.url === "/ctx") {   // 每個部門目前 session 的 context（K）；沒有 session 是 null。資訊卡打開時才讀
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(JSON.stringify(Object.fromEntries(deptIds().map(d => { const f = latest(projOf(path.join(ROOT, "agents", d))); return [d, f ? ctxK(tailRecords(f)) : null]; }))));
   }
   if (req.url === "/lineup") {   // 角色選單：看全部 Kenney 角色長怎樣
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });

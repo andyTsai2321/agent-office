@@ -45,6 +45,7 @@ python3 skills/agent-dispatch/scripts/ledger.py update runtime/runs/<run_id> <id
   --title "<填：任務標題>" \
   --contract task-<id>.md \
   --worker <填：部門 id> \
+  --tier <填：🟡 或 🔴> \
   --session-key "<名字>｜<部門>" \
   --si-seen "$(bash skills/self-improving/si-seen.sh agents/<填：部門 id>/self-improving)" \
   --artifact <填：預期產出路徑>

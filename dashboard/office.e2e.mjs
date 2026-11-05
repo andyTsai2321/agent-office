@@ -115,6 +115,41 @@ try {
     await p.close();
   });
 
+  await ac("資訊卡：部門有 context 欄（讀 /ctx；沒有 session 就寫「沒有 session」），Atlas 沒有", async () => {
+    writeTeam({ departments: [{ name: "開發部", people: [person("zoe", "Zoe")] }] });
+    assert.deepEqual(await (await fetch(URL + "ctx")).json(), { zoe: null });
+    const p = await open();
+    await p.click('.tag[data-id="zoe"] .name');
+    await p.waitForFunction(() => document.querySelector("#person .ctx")?.innerText.includes("沒有 session"), null, { timeout: 5000 });
+    await p.click('.tag[data-id="atlas"] .name');
+    await p.waitForTimeout(500);
+    assert.equal(await p.locator("#person .ctx").count(), 0);
+    await p.close();
+  });
+
+  await ac("卡住泡泡：wait 事件在 Atlas 頭上顯示等權限（紅）／等你回覆，null 收起", async () => {
+    const p = await open();
+    const send = e => p.evaluate(e => window.office.onLive({ ts: new Date().toISOString(), ...e }, false), e);
+    const bubble = () => p.evaluate(() => { const el = document.querySelector('.tag[data-id="atlas"] .wait'); return [el.hidden, el.classList.contains("perm"), el.textContent]; });
+    await send({ kind: "wait", value: "perm" }); assert.deepEqual(await bubble(), [false, true, "⏳ 等你批准權限"]);
+    await send({ kind: "wait", value: "owner" }); assert.deepEqual(await bubble(), [false, false, "💬 等你回覆"]);
+    await send({ kind: "wait", value: null }); assert.deepEqual(await bubble(), [true, false, ""]);
+    await p.close();
+  });
+
+  await ac("做事時坐在位置上：Atlas 收訊息、查資料、Write、回覆時目標都是自己的座位", async () => {
+    const p = await open();
+    const send = e => p.evaluate(e => window.office.onLive({ ts: new Date().toISOString(), ...e }, false), e);
+    const off = () => p.evaluate(() => { const { state, AGENTS } = window.office, t = state.atlas.target, h = AGENTS.atlas.home; return t ? Math.hypot(t.x - h[0], t.z - h[1]) : 0; });
+    const out = [];
+    for (const e of [{ kind: "prompt", from: "Desktop", text: "幫我查一下" }, { kind: "tool", name: "Read", summary: "筆記", vault: true }, { kind: "tool", name: "Write", summary: "a.md", vault: false }, { kind: "reply", text: "好了" }]) {
+      await send(e); if (await off() > 1e-6) out.push(`${e.kind}${e.name ? "/" + e.name : ""} 之後 Atlas 要去別的地方`);
+    }
+    await send({ kind: "done" });
+    assert.deepEqual(out, []);
+    await p.close();
+  });
+
   await ac("?demo：示範隊伍入座、名牌不重疊、沒有頁面錯誤", async () => {
     writeTeam({ departments: [] });
     const before = errors.length, p = await open("?demo");

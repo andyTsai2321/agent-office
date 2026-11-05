@@ -3,7 +3,7 @@
 
   python3 ledger.py init   <run_dir> --objective "…" [--created-by atlas]
   python3 ledger.py update <run_dir> <task_id> <state> [--reason "…"] [--title …] [--contract task-T1.md]
-                           [--worker dev-agent] [--session-key …] [--revision-of T1] [--artifact path ...]
+                           [--worker dev-agent] [--session-key …] [--revision-of T1] [--tier 🟡] [--artifact path ...]
   python3 ledger.py update <run_dir> --run <final_state> [--reason "…"]   # 整個 run 的結論
 
 時間一律自動寫（本機時區的 ISO 8601），不讓呼叫的人手填。欄位名稱照 SKILL.md 的帳本格式，不要改。
@@ -75,7 +75,7 @@ def cmd_update(a):
     if task is None:
         task = {"task_id": a.task_id, "state": None, "state_history": []}
         data["tasks"].append(task)
-    for key, val in (("title", a.title), ("revision_of", a.revision_of), ("si_seen", a.si_seen)):   # si_seen：派工當下部門 self-improving 的最新 R／C 號（skills/self-improving/si-seen.sh）
+    for key, val in (("title", a.title), ("revision_of", a.revision_of), ("si_seen", a.si_seen), ("tier", a.tier)):   # tier：三級制 🟢／🟡／🔴（週報算件數）   # si_seen：派工當下部門 self-improving 的最新 R／C 號（skills/self-improving/si-seen.sh）
         if val:
             task[key] = val
     if a.contract:   # 第一份是 contract；修訂後續派的另外記在 contracts，dashboard 會把每一份的派工都算給這件
@@ -117,6 +117,7 @@ def main(argv=None):
     u.add_argument("--run", metavar="FINAL_STATE")
     for flag in ("--reason", "--title", "--contract", "--worker", "--session-key", "--revision-of", "--si-seen"):
         u.add_argument(flag)
+    u.add_argument("--tier", choices=["🟢", "🟡", "🔴"])
     u.add_argument("--artifact", action="append")
     u.set_defaults(fn=cmd_update)
     a = p.parse_args(argv)

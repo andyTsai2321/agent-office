@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert t["worker"] == {"planned": "dev-agent", "executed": "dev-agent", "session_key": "s1"}
     assert t["expected_artifacts"] == [{"path": "artifacts/report.md"}]
     assert t["si_seen"] == "R1/C2"                                      # 修訂後重派，記的是重派當下的值
+    run("update", rd, "T3", "planned", "--tier", "🟡")
+    assert next(x for x in json.load(open(os.path.join(rd, "dispatch-ledger.json"), encoding="utf-8"))["tasks"] if x["task_id"] == "T3")["tier"] == "🟡"
+    run("update", rd, "T4", "planned", "--tier", "紅", ok=False)       # 只收 🟢／🟡／🔴
     assert [h["to"] for h in t["state_history"]] == ["sent", "revision_required", "sent", "accepted"]
     assert [h["from"] for h in t["state_history"]] == [None, "sent", "revision_required", "sent"]
     assert all(h["ts"] for h in t["state_history"])

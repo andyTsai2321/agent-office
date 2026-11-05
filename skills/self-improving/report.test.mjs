@@ -99,3 +99,36 @@ test("壞參數 exit 2", () => {
   assert.throws(() => run("--since", "11/03"), (e) => e.status === 2);
   assert.throws(() => run("--bogus", "x"), (e) => e.status === 2);
 });
+
+// 分級：一件 = (run, task)；tier 是 ledger.py --tier 寫的欄位；出包 = 狀態變過 rejected 或 revision_required；壞帳本跳過；沒分級不算
+const ledger = (tasks) => JSON.stringify({ schema_version: "agent-office-ledger/1", tasks });
+const T = (task_id, tier, ...hist) => ({ task_id, ...(tier ? { tier } : {}), state_history: hist.map(([to, ts]) => ({ to, ts })) });
+const LEDGERS = {
+  "runtime/runs/r1/dispatch-ledger.json": ledger([
+    T("T1", "🟡", ["sent", "2026-11-05T21:08:12+08:00"], ["accepted", "2026-11-05T22:00:00+08:00"]),
+    T("T2", "🔴", ["sent", "2026-11-05T21:10:00+08:00"], ["revision_required", "2026-11-06T09:00:00+08:00"], ["accepted", "2026-11-06T12:00:00+08:00"]),
+    T("T3", null, ["sent", "2026-11-05T21:20:00+08:00"], ["rejected", "2026-11-05T21:30:00+08:00"]),
+  ]),
+  "runtime/runs/r2/dispatch-ledger.json": ledger([
+    T("J1", "🟢", ["planned", "2026-11-04T23:30:00Z"]),   // 台北 11/05
+    T("J2", "🟡", ["sent", "2026-11-05T10:00:00+08:00"], ["rejected", "2026-11-05T11:00:00+08:00"]),
+    T("OLD", "🔴", ["rejected", "2026-10-01T10:00:00+08:00"]),   // 期間外
+  ]),
+  "runtime/runs/r3/dispatch-ledger.json": "{壞掉",
+};
+
+test("分級行：計數、出包、沒分級不算、壞帳本跳過，放在「需要你決定」前面", () => {
+  const root = fixture({ ...FULL, ...LEDGERS });
+  const lines = run("--root", root, "--since", "2026-11-03", "--now", "2026-11-09T16:30:00Z").split("\n");
+  const tier = "- 分級：🟢 1 件、🟡 2 件、🔴 1 件；出包 2 件（r1/T2、r2/J2）";
+  assert.equal(lines.indexOf(tier), lines.findIndex((l) => l.startsWith("- 需要你決定")) - 1);
+});
+
+test("空的一週有分級也印；沒有分級就維持一行；出包超過 3 個只列 3 個", () => {
+  const empty = { [`${WS}/self-improving/corrections.md`]: "# Corrections Log\n" };
+  const many = ledger(Array.from({ length: 4 }, (_, i) => T(`T${i}`, "🔴", ["rejected", "2026-11-05T10:00:00+08:00"])));
+  assert.equal(run("--root", fixture({ ...empty, "runtime/runs/x/dispatch-ledger.json": many }), "--since", "2026-11-03", "--now", "2026-11-09T01:00:00Z"),
+    "這週沒有新的糾正，也沒有再犯（11/04–11/09）\n- 分級：🟢 0 件、🟡 0 件、🔴 4 件；出包 4 件（x/T0、x/T1、x/T2 等）");
+  assert.equal(run("--root", fixture({ ...empty, "runtime/runs/x/dispatch-ledger.json": "{壞\n" }), "--since", "2026-11-03", "--now", "2026-11-09T01:00:00Z"),
+    "這週沒有新的糾正，也沒有再犯（11/04–11/09）");
+});

@@ -63,6 +63,13 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .tag .name .title { display: none; font-size: 8.5px; font-weight: 500; opacity: .82; letter-spacing: .01em; }
 .show-titles .tag .name { border-radius: 9px; padding: 2px 9px; text-align: center; line-height: 1.2; }
 .show-titles .tag .name .title { display: block; }
+/* 卡住泡泡（server 的 wait 事件）：等老闆回覆黃色、等權限紅色；跟一般對話泡泡分開，不會被 hush 收掉 */
+.tag .wait { width: max-content; margin: 0 auto 3px; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; background: #fff3c4; color: #6b4a00; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+.tag .wait.perm { background: #ffd9d9; color: #8a1c1c; }
+.tag .wait[hidden] { display: none; }
+/* 部門 context 血條（資訊卡）：<200K 綠、200–350K 黃、≥350K 紅 */
+.ctxbar { height: 8px; border-radius: 4px; background: rgba(127,127,127,.22); overflow: hidden; margin-top: 4px; }
+.ctxbar > i { display: block; height: 100%; }
 .tag .name { font-size: 11px; font-weight: 700; color: #fff; background: var(--c); padding: 1px 8px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.2); white-space: nowrap; pointer-events: auto; cursor: pointer; }
 /* 點員工跳出的資訊卡（Desktop 版只能看，要說話到側欄點他的 session） */
 .person { position: absolute; top: 12px; right: 12px; width: 300px; max-height: calc(100% - 24px); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); z-index: 7; overflow: hidden; }
@@ -247,7 +254,7 @@ const AGENTS = {
   owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [-10.5, -7.5],  model: "male-d", boss: true },
 };
 // 部門同事：Atlas 建部門時寫進 <專案根目錄>/team.json。部門依序坐一組辦公桌，一組兩張桌子，超過兩人就接著坐下一組
-let cardId = null;   // 資訊卡正在看誰（status() 會用到，所以宣告在最前面）
+let cardId = null, cardCtx;   // cardCtx：資訊卡那個部門的 context K（undefined = 還沒讀到）   // 資訊卡正在看誰（status() 會用到，所以宣告在最前面）
 const DEMO_TEAM = [
   { name: "開發部", people: [{ id: "dev", name: "Ben", title: "Software Engineer" }] },
   { name: "產品部", people: [{ id: "product", name: "Amy", title: "Product Manager" }] },
@@ -637,7 +644,7 @@ function makeAgent(id, gltf, headGltf) {
   const arc = new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0, depthWrite: false }));
   arc.rotation.x = -Math.PI / 2; arc.position.y = 0.025; root.add(arc);
   const tagEl = document.createElement("div"); tagEl.className = a.lift ? "tag lift" : "tag"; tagEl.dataset.id = id; tagEl.style.setProperty("--c", a.color);
-  tagEl.innerHTML = `<div class="bubble"></div><div class="name">${a.name}<span class="title">${a.title}</span></div>`;
+  tagEl.innerHTML = `${id === "atlas" ? '<div class="wait" hidden></div>' : ""}<div class="bubble"></div><div class="name">${a.name}<span class="title">${a.title}</span></div>`;
   const tag = new CSS2DObject(tagEl); tag.center.set(0.5, 1); tag.position.y = CHAR_H + 0.3; root.add(tag);
   root.position.set(a.home[0], 0, a.home[1]);
   root.userData.officeId = id;   // 點人物時從被點到的網格往上找到是誰
@@ -1099,24 +1106,28 @@ if (!DEMO) for (const id of ["pause", "speed", "replay"]) document.getElementByI
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const short = (s, n) => (s = String(s ?? "")).length > n ? s.slice(0, n) + "…" : s;
 let idleTimer, lastActive = 0, nextWander = 0;
-// 依工具決定走去哪：查筆記去知識庫、上網去研究室、寫程式去開發室、其他回自己座位
-function workSpot(e) {
-  if (e.vault) return "lib1";
-  if (/Write|Edit|Notebook/.test(e.name)) return "devDesk";
-  return "home";
-}
-// 沒事做時不要呆站：每 10–18 秒換個地方晃，偶爾點頭或揮手
+// 做事時（working／thinking）一律坐在自己的座位：不管用什麼工具、收到訊息、回覆，都不離座。
+// 有獨立辦公室的人（老闆、Atlas）閒著時，平均每 OFFICE_OUT_MS 才走出辦公室一次（實際 ±25%；閒晃、打桌球都算）。
+// 想讓他們更常／更少出來，就改這個數字；開放區同事不受影響。
+const OFFICE_OUT_MS = 4 * 60 * 1000;
+const OFFICE = new Set(["owner", "atlas"]);
+const officeNext = {};
+// 現在可以走出辦公室嗎（開放區的人永遠可以）；第一次出門排在 25%～100% 的間隔之後，不會一打開頁面就全跑出來
+const mayLeave = id => !OFFICE.has(id) || Date.now() >= (officeNext[id] ??= Date.now() + OFFICE_OUT_MS * (0.25 + Math.random() * 0.75));
+const leftOffice = id => { if (OFFICE.has(id)) officeNext[id] = Date.now() + OFFICE_OUT_MS * (0.75 + Math.random() * 0.5); };
+// Atlas 閒著時：在辦公室待到可以出門，出去晃一個點（偶爾找老闆打桌球），然後回座位；偶爾點頭或揮手
 setInterval(() => {
   const s = state.atlas;
   if (DEMO || !s || s.moving || paused || !["idle", "done"].includes(s.s)) return;
   const t = Date.now();
   if (t - lastActive < 8000 || t < nextWander) return;
-  const here = s.target && Object.keys(SPOT).find(k => SPOT[k][0] === s.target.x && SPOT[k][1] === s.target.z);
-  const opts = WANDER.filter(k => k !== here), pick = opts[Math.floor(Math.random() * opts.length)];
-  moveTo("atlas", pick);
+  if (!atSpot(s, ...AGENTS.atlas.home)) { moveTo("atlas", "home"); nextWander = t + 5000; return; }   // 逛完就回辦公室
+  if (!mayLeave("atlas")) return;
+  const opts = WANDER.filter(k => k !== "home"), pick = opts[Math.floor(Math.random() * opts.length)];
+  moveTo("atlas", pick); leftOffice("atlas");
   const owner = state.owner;
-  if (owner && pick === "pingpong" && t > (owner.talkUntil || 0)) moveTo("owner", "pingpong2");   // CEO 也來打一局
-  nextWander = t + (pick === "pool" || pick === "pingpong" ? 25000 : 10000) + Math.random() * 8000;
+  if (owner && pick === "pingpong" && t > (owner.talkUntil || 0) && mayLeave("owner")) { moveTo("owner", "pingpong2"); leftOffice("owner"); }   // 老闆也來打一局
+  nextWander = t + (pick === "pool" || pick === "pingpong" ? 25000 : 10000) + Math.random() * 8000;   // 在外面待多久
   if (Math.random() < 0.3) setTimeout(() => emote("atlas", Math.random() < 0.5 ? "yes" : "wave"), 7000);
 }, 1000);
 // 部門同事閒著時也會起身走走（白板、書櫃、茶水間…），晃一陣子再回座位；被派工時 startWork 會叫他們回座位
@@ -1184,8 +1195,16 @@ async function smallTalk() {
 }
 setInterval(() => { if (!DEMO && !paused && !chatting && Math.random() < 0.3) smallTalk(); }, 6000);
 
-Object.assign(window.office, { moveTo, state, smallTalk });   // 方便在 console 測試
+Object.assign(window.office, { moveTo, state, smallTalk, onLive, AGENTS, setWait });   // 方便在 console 測試
 
+// 卡住泡泡：Atlas 在等權限（"perm"）或等老闆回覆（"owner"）；null 就收起來
+function setWait(v) {
+  const el = document.querySelector('.tag[data-id="atlas"] .wait');
+  if (!el) return;
+  el.hidden = !v;
+  el.classList.toggle("perm", v === "perm");
+  el.textContent = v === "perm" ? "⏳ 等你批准權限" : v ? "💬 等你回覆" : "";
+}
 function setOnline(on) {
   if (!on) { status("atlas", "offline", "Atlas 沒有在跑"); hush("atlas"); }
   else if (state.atlas.s === "offline") status("atlas", "idle", "—");
@@ -1213,7 +1232,8 @@ function startWork(who, desc, ts, fx) {
 const $ = id => document.getElementById(id);
 function openCard(id) {
   if (!AGENTS[id] || !state[id]) return;
-  cardId = id; $("person").hidden = false; renderCard();
+  cardId = id; cardCtx = undefined; $("person").hidden = false; renderCard();
+  if (AGENTS[id].type && !DEMO) fetch("/ctx").then(r => r.json()).then(c => { if (cardId === id) { cardCtx = c[AGENTS[id].type] ?? null; renderCard(); } }).catch(() => {});
 }
 function closeCard() { cardId = null; $("person").hidden = true; }
 function renderCard() {
@@ -1225,6 +1245,10 @@ function renderCard() {
   const parts = [];
   if (a.does) parts.push(`<div><h4>負責</h4>${esc(a.does)}</div>`);
   parts.push(`<div><h4>現在</h4>${esc(s.task && s.task !== "—" ? s.task : "沒有進行中的工作")}</div>`);
+  if (a.type && cardCtx !== undefined) {   // 部門 session 的 context（server 的 /ctx）
+    const k = cardCtx, c = k == null ? "" : k < 200 ? "#2fa84f" : k < 350 ? "#e0a800" : "#d64545";
+    parts.push(`<div class="ctx"><h4>Context · ${k == null ? "沒有 session" : k + "K"}</h4>${k == null ? "" : `<div class="ctxbar" title="<200K 綠、200–350K 黃、≥350K 紅"><i style="width:${Math.min(100, k / 5)}%;background:${c}"></i></div>`}</div>`);
+  }
   const recent = stats.thoughts.filter(x => x.id === id).slice(0, 4);   // 已經轉義過的文字
   if (recent.length) parts.push(`<div><h4>最近動態</h4><ul>${recent.map(r => `<li>${r.tool ? `<b>${r.tool}</b> ` : ""}${r.text}</li>`).join("")}</ul></div>`);
   if (a.type) parts.push(`<div><h4>跟 ${esc(a.name)} 說話</h4>點 Desktop 側欄的 <b>${esc(a.name)}｜${esc(a.role)}</b> 直接打字；這件事 Atlas 不會追蹤。</div>`);
@@ -1266,11 +1290,12 @@ function onLive(e, replay) {
   const fx = !replay;
   switch (e.kind) {
     case "online": setOnline(e.value); return;
+    case "wait": setWait(e.value); return;
     case "prompt":
       stats.tasks++; chat("me", esc(e.text));
       ev("UserPromptSubmit", "you", `${esc(e.from)}：${esc(short(e.text, 80))}`, false, e.ts);
       status("atlas", "thinking", "處理你的訊息");
-      if (fx) { hubPing = 1.2; room("atlas", true); say("owner", esc(short(e.text, 60))); state.owner.talkUntil = Date.now() + 5000; moveTo("owner", "home"); say("atlas", "收到"); moveTo("atlas", "inbox"); }
+      if (fx) { hubPing = 1.2; room("atlas", true); say("owner", esc(short(e.text, 60))); state.owner.talkUntil = Date.now() + 5000; moveTo("owner", "home"); say("atlas", "收到"); moveTo("atlas", "home"); }
       break;
     case "thinking": status("atlas", "thinking"); break;
     case "tool_result": status("atlas", "thinking"); break;
@@ -1278,12 +1303,12 @@ function onLive(e, replay) {
       if (e.vault) stats.vault++;
       ev("PreToolUse", "atlas", `${esc(e.name)} · ${esc(e.summary)}`, true, e.ts);
       status("atlas", "working", e.vault ? "查知識庫" : e.name);
-      if (fx) { say("atlas", esc(e.summary), esc(e.name)); room("library", e.vault); moveTo("atlas", workSpot(e)); }
+      if (fx) { say("atlas", esc(e.summary), esc(e.name)); room("library", e.vault); moveTo("atlas", "home"); }
       break;
     case "reply":
       chat("bot", esc(e.text).replace(/\n/g, "<br>"));
       ev("Reply", "atlas", "回覆：" + esc(short(e.text, 60)), false, e.ts);
-      if (fx) { toast("Atlas 回應了", short(e.text, 40)); moveTo("atlas", "inbox"); emote("atlas", "wave"); say("atlas", esc(short(e.text, 70))); }
+      if (fx) { toast("Atlas 回應了", short(e.text, 40)); moveTo("atlas", "home"); emote("atlas", "wave"); say("atlas", esc(short(e.text, 70))); }
       break;
     case "text": if (fx) say("atlas", esc(e.text)); break;
     case "dispatch":   // 臨時 sub-agent（部門工作走 ./dept，見 dept_busy）
@@ -1302,7 +1327,7 @@ function onLive(e, replay) {
       if (e.vault) stats.vault++;
       ev("PreToolUse", who, `${esc(e.name)} · ${esc(e.summary)}`, true, e.ts);
       status(who, "working", e.vault ? "查知識庫" : e.name);
-      if (fx) say(who, esc(e.summary), esc(e.name));
+      if (fx) { say(who, esc(e.summary), esc(e.name)); moveTo(who, "home"); }   // 做事時坐在自己的座位
       break;
     }
     case "done": {
@@ -1330,6 +1355,7 @@ function live() {
     const last = d.events.at(-1);
     if (!last || Date.now() - new Date(last.ts) > 90000) status("atlas", "idle", "—");
     setOnline(d.online);
+    setWait(d.wait);
   };
   es.onerror = () => status("atlas", "offline", "連不到辦公室 server");
 }
