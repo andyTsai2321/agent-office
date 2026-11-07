@@ -217,7 +217,7 @@ def build_plan(src, dst, mapf, projects):
             e["sha256"] = sha256(os.path.join(src, e["src"]))
     team, on_disk, missing = team_from_old(src)
     return {"from": src, "to": dst, "map": mapf, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "entries": entries, "team": team, "team_check": {"agents_on_disk": on_disk, "not_in_roster": missing}, "sessions": session_index(src, projects)}
+            "entries": entries, "notes": m.get("notes", []), "team": team, "team_check": {"agents_on_disk": on_disk, "not_in_roster": missing}, "sessions": session_index(src, projects)}
 
 
 def human(n):
@@ -243,8 +243,10 @@ def write_plan(plan, out):
     by = {}
     for e in E:
         k = (e["action"], e["label"])
-        b = by.setdefault(k, {"files": 0, "size": 0, "why": e.get("why", ""), "dst": set()})
+        b = by.setdefault(k, {"files": 0, "size": 0, "whys": [], "dst": set()})
         b["files"] += e["files"]; b["size"] += e["size"]
+        if e.get("why") and e["why"] not in b["whys"]:
+            b["whys"].append(e["why"])
         if e.get("dst"):
             b["dst"].add(e["dst"].split("/")[0] + ("/" + e["dst"].split("/")[1] if "/" in e["dst"] and e["dst"].startswith(("runtime/", "agents/", "workspace/")) else ""))
     tot = {a: [sum(e["files"] for e in E if e["action"] == a), sum(e["size"] for e in E if e["action"] == a)] for a in ("copy", "legacy", "manual", "skip", "refused", "unmatched")}
@@ -266,7 +268,7 @@ def write_plan(plan, out):
     L += ["", "## 不搬的（每一項都有原因）", "", "| 類別 | 檔案數 | 大小 | 原因 |", "|---|---:|---:|---|"]
     for (a, label), b in sorted(by.items(), key=lambda kv: -kv[1]["size"]):
         if a in ("skip", "refused", "unmatched"):
-            L.append(f"| {label}{'（拒絕）' if a == 'refused' else '（沒有規則）' if a == 'unmatched' else ''} | {b['files']:,} | {human(b['size'])} | {b['why']} |")
+            L.append(f"| {label}{'（沒有規則）' if a == 'unmatched' else ''} | {b['files']:,} | {human(b['size'])} | {'；'.join(b['whys'])} |")
     L += ["", "## 要人工合併的", ""]
     for e in E:
         if e["action"] == "manual":
@@ -287,13 +289,17 @@ def write_plan(plan, out):
     j = s["gm"] or {}
     jf = j.get("jsonl_files") or []
     if j.get("current_session_id"):
-        L.append(f"| 總經理（tmux） | `{j['current_session_id']}` | — | — | — | `cd {plan['to']}/workspace && claude --resume {j['current_session_id']}` |")
+        fi = j.get("found_in")
+        sz = os.path.getsize(os.path.join(fi, j["current_session_id"] + ".jsonl")) if fi else 0
+        L.append(f"| 總經理（tmux） | `{j['current_session_id']}` | {1 if fi else 0} | {human(sz) if fi else '找不到'} | {('在 `' + os.path.basename(fi) + '`') if fi else '—'} | `cd {plan['to']}/workspace && claude --resume {j['current_session_id']}` |")
     if jf:
         L.append(f"| 總經理（Desktop） | 見 plan.json | {len(jf)} | {human(sum(f['size'] for f in jf))} | {max(f['last'] for f in jf)} | `cd {plan['to']}/workspace && claude --resume <id>` |")
     for d, v in s["depts"].items():
         fs = v["jsonl_files"]
         sid = v["current_session_id"]
-        L.append(f"| `{d}` | {('`' + sid + '`') if sid else '（沒有 .session-id）'} | {len(fs)} | {human(sum(f['size'] for f in fs))} | {max((f['last'] for f in fs), default='—')} | {f'`cd {to}/agents/{d} && claude --resume {sid}`' if sid else '—'} |")
+        L.append(f"| `{d}` | {('`' + sid + '`') if sid else '（沒有 .session-id）'} | {len(fs)} | {human(sum(f['size'] for f in fs))} | {max((f['last'] for f in fs), default='—')} | {f'`cd {to}/agents/{d} && claude --resume {sid}`' if sid else '用 plan.json 裡 jsonl_files 的 id'} |")
+    if plan.get("notes"):
+        L += ["", "## 不在來源資料夾裡的（這支工具不碰）", ""] + [f"- {x}" for x in plan["notes"]]
     L += ["", f"- `runtime/previous-sessions.txt` 裡的舊 session：{len(s['previous'])} 個（id 在 plan.json 的 sessions.previous）。", "",
           "## 接下來", "", "1. 老闆看過這份清單、說好之後，另外派工執行 `--apply`（只複製，不刪、不搬來源）。", "2. `--apply` 之後跑 `--verify`：每個檔案的 SHA-256 都要一致。", "3. 人工合併上面「要人工合併的」幾項（settings 的 deny 規則一定要帶）。", ""]
     with open(os.path.join(out, "plan.md"), "w", encoding="utf-8") as f:

@@ -1,54 +1,291 @@
 {
   "_說明": "從舊版（jarvis-office 那種 tmux＋dept 的私人版）搬到 agent-office。規則由上往下，第一條符合的生效。from 是路徑前綴（每一段可以用 * ；{1}、{2} 是 * 對到的名字）。action：copy＝原樣複製；legacy＝複製到 runtime/legacy/ 留查（新版不讀）；manual＝複製一份到 legacy，再人工合併進新版；skip＝不搬（why 寫原因）。",
-  "refuse": [".env*", "*.pem", "*.p12", "*.key", "*credentials*", "*secret*"],
-  "count_only": [".git", "node_modules", "kenney-packs", "runtime/backups"],
+  "refuse": [
+    ".env*",
+    "*.pem",
+    "*.p12",
+    "*.key",
+    "*credentials*",
+    "*secret*"
+  ],
+  "count_only": [
+    ".git",
+    "node_modules",
+    "kenney-packs",
+    "runtime/backups"
+  ],
+  "notes": [
+    "對話紀錄 `~/.claude/projects/`：留在原地，用 session id 接回（見上表）。",
+    "Claude Desktop 的 session 索引 `~/Library/Application Support/Claude/claude-code-sessions/`：Desktop 自己的資料，不搬；搬家當天跟備份一起打包。",
+    "第二大腦（知識庫資料夾）：不在這個資料夾裡；新版在 Desktop 把那個資料夾加進總經理和需要的部門 session。",
+    "其他專案（例如晨報要寫入的主控台）：不搬。",
+    "`runtime/kpi/scores.json`：舊版程式會讀這個路徑，但檔案不存在；沒東西可搬。"
+  ],
   "rules": [
-    { "from": ".git", "action": "skip", "label": "git 歷史", "why": "舊 repo 的 git 歷史留在封存；新版有自己的 repo" },
-    { "from": "runtime/backups", "action": "skip", "label": "每日備份", "why": "1.5GB 的舊備份留在封存；搬家當天另做一份完整備份" },
-    { "from": "node_modules", "action": "skip", "label": "程式依賴", "why": "可以重新安裝" },
-    { "from": "kenney-packs", "action": "skip", "label": "素材包", "why": "公開版自己下載（CC0）" },
-
-    { "from": "workspace/memory", "to": "workspace/memory", "action": "copy", "label": "總經理：每天的記憶" },
-    { "from": "workspace/self-improving", "to": "workspace/self-improving", "action": "copy", "label": "總經理：自我改進" },
-    { "from": "workspace/proactivity", "to": "workspace/proactivity", "action": "copy", "label": "總經理：proactivity" },
-    { "from": "workspace/MEMORY.md", "to": "workspace/MEMORY.md", "action": "copy", "label": "總經理：個人檔（蓋過範本）" },
-    { "from": "workspace/USER.md", "to": "workspace/USER.md", "action": "copy", "label": "總經理：個人檔（蓋過範本）" },
-    { "from": "workspace/IDENTITY.md", "to": "workspace/IDENTITY.md", "action": "copy", "label": "總經理：個人檔（蓋過範本）" },
-    { "from": "workspace/ROUTINE.md", "to": "workspace/ROUTINE.md", "action": "copy", "label": "總經理：個人檔（蓋過範本）" },
-    { "from": "workspace/AGENTS.md", "to": "workspace/AGENTS.local.md", "action": "manual", "label": "總經理：規則（要人工合併）", "why": "用公開版 AGENTS.md 當底，舊版特有的段落（平台網域封鎖、財務規則、職責表…）整段放 AGENTS.local.md，再從 CLAUDE.md 引用" },
-    { "from": "workspace/.claude/settings.json", "to": "runtime/legacy/workspace/.claude/settings.json", "action": "manual", "label": "總經理：權限設定（要人工合併）", "why": "deny 規則（含封鎖的網域）一定要帶進新版；desktop-lock、dept 的 hook 捨棄；tool-guard 要 Bert 審" },
-    { "from": "workspace/CLAUDE.md", "to": "runtime/legacy/workspace/CLAUDE.md", "action": "manual", "label": "總經理：規則（要人工合併）", "why": "新版用公開版的 CLAUDE.md，加一行引用 AGENTS.local.md" },
-    { "from": "workspace/HEARTBEAT.md", "to": "runtime/legacy/workspace/HEARTBEAT.md", "action": "manual", "label": "總經理：規則（要人工合併）", "why": "tmux／Discord 的排程要逐條改寫成 Desktop 排程" },
-    { "from": "workspace/*", "to": "runtime/legacy/workspace/{1}", "action": "legacy", "label": "總經理：其他（留查）", "why": "SOUL、TOOLS、TEAM 等：新版用公開版的，舊的留查" },
-
-    { "from": "agents/*/.playwright-mcp", "action": "skip", "label": "部門：瀏覽器暫存截圖", "why": "Playwright 的暫存截圖，留在封存" },
-    { "from": "agents/*/scratch", "action": "skip", "label": "部門：實驗資料夾", "why": "實驗用，留在封存" },
-    { "from": "agents/*/.claude/settings.json", "to": "runtime/legacy/agents/{1}/settings.json", "action": "manual", "label": "部門：權限設定（要人工合併）", "why": "deny 規則（含封鎖的網域）要帶進新版；裡面的 hook 指到舊路徑，不能原樣用" },
-    { "from": "agents/*/.claude", "to": "runtime/legacy/agents/{1}/.claude", "action": "legacy", "label": "部門：其他 .claude 設定（留查）" },
-    { "from": "agents/*/.session-id", "to": "runtime/legacy/session-ids/{1}.session-id", "action": "legacy", "label": "部門：舊 session id", "why": "新版用 Desktop 的 session；舊 id 也寫進 session 索引，可以 claude --resume 接回" },
-    { "from": "agents/*", "to": "agents/{1}", "action": "copy", "label": "部門：角色檔、記憶、自我改進、範本" },
-
-    { "from": "runtime/runs", "to": "runtime/runs", "action": "copy", "label": "工作紀錄：runs（ledger、contract、產出）" },
-    { "from": "runtime/kpi", "to": "runtime/kpi", "action": "copy", "label": "工作紀錄：績效評分" },
-    { "from": "runtime/depts", "to": "runtime/legacy/depts", "action": "legacy", "label": "工作紀錄：dept 時代的派工結果（留查）", "why": "dept CLI 專用格式，新版不讀；留著查用量" },
-    { "from": "runtime/*", "to": "runtime/legacy/{1}", "action": "legacy", "label": "工作紀錄：tmux／Discord 時代的狀態（留查）", "why": "新版不讀" },
-
-    { "from": "plugin/agents", "to": "runtime/legacy/plugin-agents", "action": "legacy", "label": "部門定義（plugin agents）", "why": "新版用 team.json（搬家工具會產生）" },
-    { "from": "plugin/skills/agent-dispatch", "action": "skip", "label": "公開版已有的 skill", "why": "公開版有同名 skill" },
-    { "from": "plugin/skills/self-improving", "action": "skip", "label": "公開版已有的 skill", "why": "公開版有同名 skill" },
-    { "from": "plugin/skills/summarize", "action": "skip", "label": "公開版已有的 skill", "why": "公開版有同名 skill" },
-    { "from": "plugin/skills/*", "to": "local-skills/{1}", "action": "copy", "label": "私人版多的 skill → local-skills/（不進 git）" },
-    { "from": "plugin", "to": "runtime/legacy/plugin", "action": "legacy", "label": "plugin 其他（留查）" },
-
-    { "from": ".session-id", "to": "runtime/legacy/session-ids/gm.session-id", "action": "legacy", "label": "總經理：舊 session id", "why": "寫進 session 索引，可以 claude --resume 接回" },
-    { "from": "settings.json", "to": "runtime/legacy/root-settings.json", "action": "manual", "label": "根目錄設定（要人工合併）", "why": "看有沒有新版要保留的設定" },
-    { "from": "policies", "to": "runtime/legacy/policies", "action": "legacy", "label": "規範文件（留查）", "why": "部門規則裡有引用，新版要的話再搬進規則" },
-    { "from": "family", "action": "skip", "label": "家人匯出工具", "why": "跟記憶無關；老闆決定，預設留在封存" },
-    { "from": "dashboard", "action": "skip", "label": "程式：用公開版的", "why": "新版用公開版的辦公室畫面" },
-    { "from": "scripts", "action": "skip", "label": "程式：用公開版的", "why": "tmux／dept 時代的腳本，新版不用" },
-    { "from": "dept", "action": "skip", "label": "程式：用公開版的", "why": "dept CLI 捨棄（Desktop 用 SendMessage）" },
-    { "from": "jarvis", "action": "skip", "label": "程式：用公開版的", "why": "tmux 版總經理的啟動腳本捨棄" },
-    { "from": "README.md", "action": "skip", "label": "程式：用公開版的", "why": "新版有自己的 README" },
-    { "from": ".gitignore", "action": "skip", "label": "程式：用公開版的", "why": "新版有自己的 .gitignore（含個資防護）" }
+    {
+      "from": ".git",
+      "action": "skip",
+      "label": "git 歷史",
+      "why": "舊 repo 的 git 歷史留在封存；新版有自己的 repo"
+    },
+    {
+      "from": "runtime/backups",
+      "action": "skip",
+      "label": "每日備份",
+      "why": "1.5GB 的舊備份留在封存；搬家當天另做一份完整備份"
+    },
+    {
+      "from": "node_modules",
+      "action": "skip",
+      "label": "程式依賴",
+      "why": "可以重新安裝"
+    },
+    {
+      "from": "kenney-packs",
+      "action": "skip",
+      "label": "素材包",
+      "why": "公開版自己下載（CC0）"
+    },
+    {
+      "from": "workspace/memory",
+      "to": "workspace/memory",
+      "action": "copy",
+      "label": "總經理：每天的記憶"
+    },
+    {
+      "from": "workspace/self-improving",
+      "to": "workspace/self-improving",
+      "action": "copy",
+      "label": "總經理：自我改進"
+    },
+    {
+      "from": "workspace/proactivity",
+      "to": "workspace/proactivity",
+      "action": "copy",
+      "label": "總經理：proactivity"
+    },
+    {
+      "from": "workspace/MEMORY.md",
+      "to": "workspace/MEMORY.md",
+      "action": "copy",
+      "label": "總經理：個人檔（蓋過範本）"
+    },
+    {
+      "from": "workspace/USER.md",
+      "to": "workspace/USER.md",
+      "action": "copy",
+      "label": "總經理：個人檔（蓋過範本）"
+    },
+    {
+      "from": "workspace/IDENTITY.md",
+      "to": "workspace/IDENTITY.md",
+      "action": "copy",
+      "label": "總經理：個人檔（蓋過範本）"
+    },
+    {
+      "from": "workspace/ROUTINE.md",
+      "to": "workspace/ROUTINE.md",
+      "action": "copy",
+      "label": "總經理：個人檔（蓋過範本）"
+    },
+    {
+      "from": "workspace/AGENTS.md",
+      "to": "workspace/AGENTS.local.md",
+      "action": "manual",
+      "label": "總經理：規則（要人工合併）",
+      "why": "用公開版 AGENTS.md 當底，舊版特有的段落（平台網域封鎖、財務規則、職責表…）整段放 AGENTS.local.md，再從 CLAUDE.md 引用"
+    },
+    {
+      "from": "workspace/.claude/settings.json",
+      "to": "runtime/legacy/workspace/.claude/settings.json",
+      "action": "manual",
+      "label": "總經理：權限設定（要人工合併）",
+      "why": "deny 規則（含封鎖的網域）一定要帶進新版；desktop-lock、dept 的 hook 捨棄；tool-guard 要 Bert 審"
+    },
+    {
+      "from": "workspace/CLAUDE.md",
+      "to": "runtime/legacy/workspace/CLAUDE.md",
+      "action": "manual",
+      "label": "總經理：規則（要人工合併）",
+      "why": "新版用公開版的 CLAUDE.md，加一行引用 AGENTS.local.md"
+    },
+    {
+      "from": "workspace/HEARTBEAT.md",
+      "to": "runtime/legacy/workspace/HEARTBEAT.md",
+      "action": "manual",
+      "label": "總經理：規則（要人工合併）",
+      "why": "tmux／Discord 的排程要逐條改寫成 Desktop 排程"
+    },
+    {
+      "from": "workspace/*",
+      "to": "runtime/legacy/workspace/{1}",
+      "action": "legacy",
+      "label": "總經理：其他（留查）",
+      "why": "SOUL、TOOLS、TEAM 等：新版用公開版的，舊的留查"
+    },
+    {
+      "from": "agents/*/.playwright-mcp",
+      "action": "skip",
+      "label": "部門：瀏覽器暫存截圖",
+      "why": "Playwright 的暫存截圖，留在封存"
+    },
+    {
+      "from": "agents/*/scratch",
+      "action": "skip",
+      "label": "部門：實驗資料夾",
+      "why": "實驗用，留在封存"
+    },
+    {
+      "from": "agents/*/.claude/settings.json",
+      "to": "runtime/legacy/agents/{1}/settings.json",
+      "action": "manual",
+      "label": "部門：權限設定（要人工合併）",
+      "why": "deny 規則（含封鎖的網域）要帶進新版；裡面的 hook 指到舊路徑，不能原樣用"
+    },
+    {
+      "from": "agents/*/.claude",
+      "to": "runtime/legacy/agents/{1}/.claude",
+      "action": "legacy",
+      "label": "部門：其他 .claude 設定（留查）"
+    },
+    {
+      "from": "agents/*/.session-id",
+      "to": "runtime/legacy/session-ids/{1}.session-id",
+      "action": "legacy",
+      "label": "部門：舊 session id",
+      "why": "新版用 Desktop 的 session；舊 id 也寫進 session 索引，可以 claude --resume 接回"
+    },
+    {
+      "from": "agents/*",
+      "to": "agents/{1}",
+      "action": "copy",
+      "label": "部門：角色檔、記憶、自我改進、範本"
+    },
+    {
+      "from": "runtime/runs",
+      "to": "runtime/runs",
+      "action": "copy",
+      "label": "工作紀錄：runs（ledger、contract、產出）"
+    },
+    {
+      "from": "runtime/kpi",
+      "to": "runtime/kpi",
+      "action": "copy",
+      "label": "工作紀錄：績效評分"
+    },
+    {
+      "from": "runtime/depts",
+      "to": "runtime/legacy/depts",
+      "action": "legacy",
+      "label": "工作紀錄：dept 時代的派工結果（留查）",
+      "why": "dept CLI 專用格式，新版不讀；留著查用量"
+    },
+    {
+      "from": "runtime/*",
+      "to": "runtime/legacy/{1}",
+      "action": "legacy",
+      "label": "工作紀錄：tmux／Discord 時代的狀態（留查）",
+      "why": "新版不讀"
+    },
+    {
+      "from": "plugin/agents",
+      "to": "runtime/legacy/plugin-agents",
+      "action": "legacy",
+      "label": "部門定義（plugin agents）",
+      "why": "新版用 team.json（搬家工具會產生）"
+    },
+    {
+      "from": "plugin/skills/agent-dispatch",
+      "action": "skip",
+      "label": "公開版已有的 skill",
+      "why": "公開版有同名 skill"
+    },
+    {
+      "from": "plugin/skills/self-improving",
+      "action": "skip",
+      "label": "公開版已有的 skill",
+      "why": "公開版有同名 skill"
+    },
+    {
+      "from": "plugin/skills/summarize",
+      "action": "skip",
+      "label": "公開版已有的 skill",
+      "why": "公開版有同名 skill"
+    },
+    {
+      "from": "plugin/skills/*",
+      "to": "local-skills/{1}",
+      "action": "copy",
+      "label": "私人版多的 skill → local-skills/（不進 git）"
+    },
+    {
+      "from": "plugin",
+      "to": "runtime/legacy/plugin",
+      "action": "legacy",
+      "label": "plugin 其他（留查）"
+    },
+    {
+      "from": ".session-id",
+      "to": "runtime/legacy/session-ids/gm.session-id",
+      "action": "legacy",
+      "label": "總經理：舊 session id",
+      "why": "寫進 session 索引，可以 claude --resume 接回"
+    },
+    {
+      "from": "settings.json",
+      "to": "runtime/legacy/root-settings.json",
+      "action": "manual",
+      "label": "根目錄設定（要人工合併）",
+      "why": "看有沒有新版要保留的設定"
+    },
+    {
+      "from": "policies",
+      "to": "runtime/legacy/policies",
+      "action": "legacy",
+      "label": "規範文件（留查）",
+      "why": "部門規則裡有引用，新版要的話再搬進規則"
+    },
+    {
+      "from": "family",
+      "action": "skip",
+      "label": "家人匯出工具",
+      "why": "跟記憶無關；老闆決定，預設留在封存"
+    },
+    {
+      "from": "dashboard",
+      "action": "skip",
+      "label": "程式：用公開版的",
+      "why": "新版用公開版的辦公室畫面"
+    },
+    {
+      "from": "scripts",
+      "action": "skip",
+      "label": "程式：用公開版的",
+      "why": "tmux／dept 時代的腳本，新版不用"
+    },
+    {
+      "from": "dept",
+      "action": "skip",
+      "label": "程式：用公開版的",
+      "why": "dept CLI 捨棄（Desktop 用 SendMessage）"
+    },
+    {
+      "from": "jarvis",
+      "action": "skip",
+      "label": "程式：用公開版的",
+      "why": "tmux 版總經理的啟動腳本捨棄"
+    },
+    {
+      "from": "README.md",
+      "action": "skip",
+      "label": "程式：用公開版的",
+      "why": "新版有自己的 README"
+    },
+    {
+      "from": ".gitignore",
+      "action": "skip",
+      "label": "程式：用公開版的",
+      "why": "新版有自己的 .gitignore（含個資防護）"
+    }
   ]
 }
