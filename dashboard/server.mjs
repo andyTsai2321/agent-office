@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { officeData, directTurns } from "./work.mjs";
+import { meetingView } from "../skills/agent-dispatch/scripts/meeting.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
@@ -259,6 +260,10 @@ export const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     try { return res.end(JSON.stringify(officeData({ runtime: RUNTIME, agentsDir: path.join(ROOT, "agents"), ids: deptIds(), sessions, now }))); }
     catch (e) { return res.end(JSON.stringify({ error: String(e.message || e), people: {}, shelf: [] })); }
+  }
+  if (req.url === "/api/meeting") {   // 最新一場會議（meeting.mjs 寫的 meeting/ 加上帳本）：狀態、主持人、誰在發言、transcript、計畫
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    try { return res.end(JSON.stringify(meetingView(path.join(RUNTIME, "runs")))); } catch (e) { return res.end("null"); }
   }
   if (req.url === "/lineup") {   // 角色選單：看全部 Kenney 角色長怎樣
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });

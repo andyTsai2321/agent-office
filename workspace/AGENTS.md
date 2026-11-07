@@ -158,6 +158,27 @@ cd ..
   2. 還在、沒封存 → `SendMessage` 問一次進度（不要重送任務），再等 **30 分鐘**。
   3. 還是沒回覆 → ledger 記 `caller_timeout`，告訴老闆這件卡住了，請他點開那個部門的 session 看看。
 
+## 開會
+
+老闆說「開會：<目標>」，或你判斷一件事要 3 個以上部門、或是 🔴 時**提議**開會（老闆說好才開）。指令都在專案根目錄跑：`node skills/agent-dispatch/scripts/meeting.mjs …`（以下簡寫 `meeting`）。
+
+1. **主持人**：老闆指定誰就是誰：老闆自己（`owner`）、你（`atlas`，沒指定時）、或任何一位員工（id）。主持人負責開場和整理計畫。**不管誰主持**：計畫一定要老闆批准才派工；派工、驗收、帳本一律由你做。
+2. **挑參與者**：2～4 位，每位一行「為什麼找他」；議程可以指定最多 3 個必讀路徑。先列給老闆看（參與者、理由），老闆可以加人、減人。
+3. **開會**：開一個新的 run，`meeting open runtime/runs/<run_id> --goal "…" --people a,b,c --why a="理由" … [--read <路徑>] [--host …] --opening "…"`。
+   - 你主持：`--opening` 寫你的開場；老闆主持：`--opening` 照老闆原話；員工主持：不用 `--opening`，先照第 4 步讓他用 `--role 開場` 講。
+4. **發言（一輪、同時）**：每位參與者跑 `meeting prompt <run> <id>`，把印出的內容當 prompt，**在同一則訊息裡**對每個人各發一個 `Agent` 呼叫：`subagent_type: meeting-speaker`，`description` 一定要寫成 `會議發言 <run_id> <id>`（token 是用這個字串從 session 紀錄找出來的實際用量）。
+5. **記錄**：每個結果存成檔，跑 `meeting said <run> <id> --file <檔>`。找不到用量時，用結果最後 `<usage>subagent_tokens: N` 的 N 加 `--tokens N`。檢查標「不合格」的，可以退回重講一次。
+6. **衝突**：兩個人的「需要先拿到」對不起來時，**不開第二輪**。只能選一個人追問一次：`meeting prompt <run> <id> --role 追問 --question "…"` → Agent（description `會議追問 <run_id> <id>`）→ `meeting said … --role 追問`；或直接列進「待老闆決定」。
+7. **整理計畫**：寫 `plan.json`（每件：id、owner、title、depends_on、tier、acceptance）和 `plan.md`（任務表、依賴、待老闆決定），跑 `meeting plan <run> --json … --md …`（依賴繞圈、缺驗收、負責人不在名單都會被擋）。
+   - 員工主持：用 `meeting prompt <run> <host> --role 整理` 叫他的分身起草（description `會議整理 <run_id> <host>`），你把結果拆成兩個檔再跑 `meeting plan`。老闆主持：你代為起草（transcript 會標「代為起草」）。
+8. **給老闆看**：任務表＋依賴（文字版）＋這場會總共用了多少 tokens（`meeting plan` 會印）＋待決定的事。老闆可以改（改完重跑 `meeting plan`）、批准或取消。
+9. **批准**：只有老闆說了批准（例如「批准並開工」），才跑 `meeting approve <run> --words "<老闆原話>"`。**沒批准就一件都不派。**
+10. **派工**：`meeting next <run>` 印出現在可以派的 → 每件 `meeting contract <run> <id>` 寫好 contract（會附上那個人的 `said-<id>.md`）→ 照「派工」送出（ledger 記 planned／sent）。
+11. **之後每驗收一件，就再跑一次 `meeting next`**：依賴都 accepted 的才派。上游 rejected 或 blocked 時，後面的繼續等；`next` 會標「上游卡住」，告訴老闆是哪一件卡住了誰。
+12. 今天的 memory 寫一行會議摘要和 run 路徑。
+
+辦公室畫面會自己跟上：發言中的人走進會議室入座、交件後回座位；會議面板和會議室大螢幕一行一行顯示 transcript（含 token 數）；等上游的人頭上顯示「⏳ 等 T1（名字）」。
+
 ## 驗收
 
 - 照 contract 的驗收標準逐條核對。
@@ -170,6 +191,7 @@ cd ..
 | 要改 | `revision_required` | 寫 `task-<id>-rev1.md`（這裡的 `<id>` 是 task id）再派 |
 | 做不到 | `blocked` ／ `rejected` | 回報老闆 |
 
+- 這個 run 是會議開出來的（有 `meeting/plan.json`）→ 驗收完跑一次 `meeting next`，把依賴已經完成的任務派出去（見「開會」第 11 步）。
 - run 結束：`ledger.py update`，帶 run 目錄和 `--run` 結論。
 
 ### 套用教訓核對

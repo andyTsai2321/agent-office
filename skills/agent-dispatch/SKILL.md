@@ -165,3 +165,20 @@ task 欄位：
 | `state_history` | `[{from, to, ts, reason}]` |
 | `revision_of` | 修的是哪一件 |
 | `expected_artifacts` | `[{path}]` |
+
+## 會議（多個部門一起規劃）
+
+流程和規則在 `workspace/AGENTS.md` 的「開會」。工具是 `scripts/meeting.mjs`：
+
+| 指令 | 做什麼 |
+|---|---|
+| `open` | 議程、每人的 speak 檔、帳本記 `M1-<id>`（sent）、開場 |
+| `prompt` | 給 `meeting-speaker` subagent 的 prompt（員工的唯讀分身） |
+| `said` | 存發言、檢查 7 欄格式、從 session 紀錄讀實際 token、帳本記 submitted |
+| `plan` | 驗證並存計畫（依賴不能繞圈） |
+| `approve` | 只收老闆原話 |
+| `next` | 現在可以派哪些、誰在等誰（沒批准 → exit 3，一件都不派） |
+| `contract` | 依計畫寫 task contract（附上那個人的發言） |
+
+紀錄都在 `runtime/runs/<run_id>/meeting/`：`meta.json`、`agenda.md`、`speak-<id>.md`、`said-<id>.md`、`transcript.jsonl`（每行 who、role、text、tokens）、`plan.md`、`plan.json`。
+

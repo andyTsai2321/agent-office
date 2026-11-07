@@ -59,6 +59,10 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 日常
 
 - **交辦只跟 Atlas 說。** 如果你直接在部門的 session 交代事情，Atlas 不會追蹤，也不會驗收。
+- **開會：** 跟 Atlas 說「開會：<目標>」（可以加「讓 Theo 主持」或「我主持」，沒說就是 Atlas 主持）。Atlas 會先列出 2～4 位參與者和理由；你說好之後，大家**同時各講一次**（「我負責、我不做、需要先拿到什麼、交什麼、風險、大小、依據」），主持人整理成有依賴關係的任務表給你看，附上這場會用了多少 tokens。
+  - 發言的是每位員工的**唯讀分身**（Atlas 用 subagent 開的、不保留紀錄、只能讀檔），讀他的角色檔、MEMORY 和 `NOW.md`（員工每次交件前更新的現況摘要）。不用 API key，也不另外花 API 費用。
+  - **你說「批准並開工」之前，一件都不會派**；批准後，沒有依賴的先派，其他的等前一件驗收完才自動派。卡住的話 Atlas 會告訴你卡住了誰。
+  - 紀錄在 `runtime/runs/<run>/meeting/`：議程、每人的發言、`transcript.jsonl`（每一行都有實際 token 數）、`plan.md`／`plan.json`。
 - **看部門在做什麼：** 點側欄的那個 session，就是他完整的工作過程。
 - **辦公室畫面：** 跟 Atlas 說「打開辦公室畫面」，他會用 Desktop 的預覽窗格開 http://localhost:4545/（設定在 `workspace/.claude/launch.json`）。
   - 版面是「中央大廳」：你和 Atlas 在正中間的圓形主管亭，部門區沿著四周排（腰高矮牆，一個部門一間、同一排）；還有玻璃主管室、茶水間（桌球、撞球）、8 人會議室、閱覽角，窗外是城市景。17 點以後是黃昏光線（網址加 `?t=day`／`?t=dusk` 可以指定）；
@@ -71,6 +75,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
   - 資訊卡上的工作狀態（近 7 天）：😊 順、😐 普通、😣 卡（退件、blocked、被糾正）、🥱 累（context > 350K 或手上 3 件以上沒交）；點一下列出是哪幾件事算出來的。只用來顯示，不會寫進任何 prompt。還有「這個月合作幾次」「跟誰合作幾次」（同事之間先用「一起出現在同一個 run」計算）；
   - 名牌太擠時（例如手機），比較不重要的名牌會先藏起來，名冊裡都看得到；放大就會出現；
   - 畫面只能看，不能從這裡下指令；
+  - 開會時，發言中的人會走進會議室入座、交件後回座位；點會議室（或工具列的「會議」）看會議面板：主持人、狀態、每一行發言和 token 數，會議室大螢幕也會一行一行出現（只能看，批准在對話裡說）；等上游的人頭上顯示「⏳ 等 T1（名字）」；
   - `?demo` 是示範用的模擬畫面（7 個人、示範泡泡和交件）；`/lineup` 列出所有人物外型。
 - **對話太長：** Claude 會自動壓縮。真的卡住，請 Atlas 幫那個部門開新的 session（名稱不變），記憶檔都還在。
 
@@ -120,7 +125,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 

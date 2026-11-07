@@ -84,6 +84,15 @@ export const SPOTS = {
   meeting: [18.5, 1.85, Math.PI], meeting2: [16.65, 0.0, Math.PI / 2],
   whiteboard: [-8.6, -4.6, Math.PI], sofa: [-9.4, 5.2, 0], sofa2: [10.2, -5.6, Math.PI], window: [6.8, 6.6, 0], plant: [-6.8, 6.6, 0],
 };
+// 會議室的 6 個座位（圓桌中心 18.5, 0，半徑 1.85；南、西兩個位置空著給站著的人）：from 門口要先繞到桌子外圈再進座位
+const MT = { x: 18.5, z: 0 }, seatAt = i => { const a = i / 8 * Math.PI * 2; return [+(MT.x + Math.sin(a) * 1.85).toFixed(2), +(MT.z + Math.cos(a) * 1.85).toFixed(2), +(a + Math.PI).toFixed(3)]; };
+const N2 = [16.3, 2.3], S2 = [16.3, -2.3];   // 門口兩側
+export const MEET_SEATS = [
+  { at: seatAt(7), via: [N2] }, { at: seatAt(5), via: [S2] },
+  { at: seatAt(1), via: [N2, [18.5, 2.75], [20.4, 2.3]] }, { at: seatAt(3), via: [S2, [18.5, -2.75], [20.4, -2.3]] },
+  { at: seatAt(4), via: [S2, [18.5, -2.75]] }, { at: seatAt(2), via: [N2, [18.5, 2.75], [20.9, 1.4]] },
+];
+MEET_SEATS.forEach((m, i) => { SPOTS["meetSeat" + i] = m.at; });
 export const WANDER = ["kitchen", "pingpong", "pool", "cafe", "lib1", "lib2", "shelf", "meeting", "whiteboard", "sofa", "sofa2", "window", "plant"];
 export const CHAT_SPOTS = [[[-17.4, 5.6], [-16.2, 5.6]], [[-9.9, 3.6], [-8.7, 3.6]], [[9.6, -4.2], [10.8, -4.2]], [[18.2, 9.6], [19.4, 9.6]]];
 
@@ -155,6 +164,8 @@ function exitLeg(L, rid, p) {
     const lane = near(p, PAV.owner) ? PAV.lanes.owner : near(p, PAV.atlas) ? PAV.lanes.atlas : null;
     return [...(lane || []), PAV.door.in, PAV.door.out];
   }
+  const ms = rid === "meet" && MEET_SEATS.find(m => near(m.at, p));
+  if (ms) return [...[...ms.via].reverse(), L.rooms.find(x => x.id === "meet").door.in, L.rooms.find(x => x.id === "meet").door.out];
   const r = L.rooms.find(x => x.id === rid), seat = r.seats.some(s => near(s, p));
   const leg = [];
   if (seat) {

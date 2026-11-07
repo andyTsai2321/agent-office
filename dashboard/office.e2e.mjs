@@ -228,6 +228,39 @@ try {
     await p.close();
   });
 
+  await ac("會議：發言中（M1 sent）的人走進會議室入座，交件（said → submitted）後回座位；面板每一行都對得上 transcript，有 token 數", async () => {
+    writeTeam({ departments: [{ name: "開發部", people: [person("zoe", "Zoe"), person("kai", "Kai")] }, { name: "產品部", people: [person("amy", "Amy")] }, { name: "行政部", people: [person("ivy", "Ivy")] }] });
+    const SES = path.join(tmp, "atlas-meeting.jsonl"); fs.writeFileSync(SES, "");
+    const M = (...a) => execFileSync(process.execPath, [path.join(HERE, "..", "skills/agent-dispatch/scripts/meeting.mjs"), ...a], { env: { ...process.env, OFFICE_TEAM_FILE: TEAM, OFFICE_SESSION_FILE: SES }, stdio: "pipe" }).toString();
+    const run = path.join(RUNS, "e2e-meeting");
+    M("open", run, "--goal", "做候補名單頁", "--people", "zoe,amy,ivy", "--host", "owner", "--opening", "這週把候補名單頁做出來");
+    const p = await open("", 1280, 800);
+    const where = () => p.evaluate(() => { const { state, PLAN } = window.office, r = PLAN.rooms.find(x => x.kind === "meet");
+      return Object.fromEntries(["zoe", "amy", "ivy", "kai"].map(id => { const q = state[id].root.position; return [id, q.x > r.x0 && q.x < r.x1 && q.z > r.z0 && q.z < r.z1 ? "meet" : "out"]; })); });
+    await p.waitForFunction(() => { const { state, PLAN } = window.office, r = PLAN.rooms.find(x => x.kind === "meet");
+      return ["zoe", "amy", "ivy"].every(id => { const q = state[id].root.position; return !state[id].moving && q.x > r.x0 && q.x < r.x1 && q.z > r.z0 && q.z < r.z1; }); }, null, { timeout: 150000 });   // 從樓層另一頭走過來：headless 沒有 GPU 時一格最多 0.05 秒，走得比較慢
+    assert.deepEqual(await where(), { zoe: "meet", amy: "meet", ivy: "meet", kai: "out" });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "meeting-in-room.png") });
+    const speech = id => `我負責：${id} 的部分\n我不做：其他\n我需要先拿到：無\n我交出去的東西：${id}.md\n風險：晚交 → 延後 → 先交草稿\n大小：小\n依據：README.md`;
+    for (const [i, id] of ["zoe", "amy", "ivy"].entries()) {
+      fs.appendFileSync(SES, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t" + i, name: "Agent", input: { description: `會議發言 e2e-meeting ${id}` } }] } }) + "\n"
+        + JSON.stringify({ type: "user", toolUseResult: { usage: { input_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40000 + i, output_tokens: 300 } }, message: { content: [{ type: "tool_result", tool_use_id: "t" + i }] } }) + "\n");
+      fs.writeFileSync(path.join(tmp, "sp.txt"), speech(id)); M("said", run, id, "--file", path.join(tmp, "sp.txt"));
+    }
+    await p.waitForFunction(() => { const { state, AGENTS } = window.office; return ["zoe", "amy", "ivy"].every(id => !state[id].moving && Math.hypot(state[id].root.position.x - AGENTS[id].home[0], state[id].root.position.z - AGENTS[id].home[1]) < 0.01); }, null, { timeout: 150000 });   // 從樓層另一頭走過來：headless 沒有 GPU 時一格最多 0.05 秒，走得比較慢
+    await p.click("#meetBtn");
+    await p.waitForFunction(() => document.querySelectorAll(".meet-lines li").length === 4, null, { timeout: 10000 });
+    const tr = fs.readFileSync(path.join(run, "meeting", "transcript.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+    const panel = await p.evaluate(() => [...document.querySelectorAll(".meet-lines li")].map(li => [li.querySelector("b").textContent, li.querySelector("div").innerText, li.querySelector(".k").textContent]));
+    assert.deepEqual(panel.map(r => r[1]), tr.map(l => l.text));
+    assert.deepEqual(panel.map(r => r[0]), ["你", "Zoe", "Amy", "Ivy"]);
+    assert.ok(tr.slice(1).every((l, i) => panel[i + 1][2].includes((41310 + i).toLocaleString("en-US")) && l.tokens.total === 41310 + i), JSON.stringify(panel));
+    assert.match(await p.locator("#meetBody").innerText(), /主持人 · 狀態\s*你 · 進行中/);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "meeting-panel.png") });
+    fs.rmSync(run, { recursive: true, force: true });
+    await p.close();
+  });
+
   await ac("所有頁面都沒有頁面錯誤", async () => assert.deepEqual(errors, []));
 } catch (e) {
   results.push(["測試中斷", "FAIL"]); console.log("FAIL 測試中斷\n", e.message);

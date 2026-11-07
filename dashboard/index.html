@@ -167,6 +167,9 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .shelf-list span { font-size: 11.5px; color: var(--muted); } .shelf-list i { font-style: normal; } .shelf-list i.ok { color: var(--ok); font-weight: 700; }
 .person .k, .shelf-list .k { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
 .person .mood ul { margin-top: 6px; }
+.meet-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.meet-lines li { border-left: 3px solid var(--line); padding-left: 8px; overflow-wrap: anywhere; }
+.meet-lines li.open, .meet-lines li.sum { border-left-color: var(--accent); } .meet-lines li.say { border-left-color: #22c55e; } .meet-lines li.ask { border-left-color: #f59e0b; } .meet-lines li.boss { border-left-color: #3a3d44; }
 @media (max-width: 560px) {
   .rail { left: 6px; top: 6px; padding: 6px 3px; gap: 4px; } .rail .r { width: 34px; font-size: 8.5px; } .rail .av { width: 22px; height: 22px; font-size: 9px; } .rail .nm { max-width: 34px; }
   .minimap { right: 6px; top: 6px; padding: 3px; } .minimap canvas { width: 84px; height: 65px; }
@@ -210,6 +213,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
             <button class="btn" data-mode="3d" aria-pressed="true">3D</button>
             <button class="btn" id="cam">重設視角</button>
             <button class="btn" id="shelfBtn" title="最近 20 件交件（也可以點閱覽角的書櫃）">書架</button>
+            <button class="btn" id="meetBtn" title="最新一場會議（也可以點會議室）">會議</button>
           </div>
         </div>
         <div class="stage">
@@ -219,6 +223,10 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
           <div class="hint">拖曳旋轉 · 滾輪縮放 · 點人物看資訊</div>
           <nav class="rail" id="rail" aria-label="名冊（點頭像看資訊）"></nav>
           <div class="minimap"><canvas id="mm" width="400" height="310" role="img" aria-label="辦公室小地圖：點一下鏡頭跳過去"></canvas></div>
+          <aside class="person" id="meetPanel" hidden aria-label="會議">
+            <div class="ph"><div><b>會議</b><span>只能看；批准在對話裡跟 Atlas 說</span></div><button class="x" id="meetClose" type="button" aria-label="關閉">×</button></div>
+            <div class="pb" id="meetBody"></div>
+          </aside>
           <aside class="person" id="shelf" hidden aria-label="書架">
             <div class="ph"><div><b>書架</b><span>最近 20 件交件</span></div><button class="x" id="shelfClose" type="button" aria-label="關閉">×</button></div>
             <div class="pb" id="shelfBody"></div>
@@ -478,7 +486,7 @@ function skylineTex() {   // 窗玻璃：天空漸層＋遠方建築剪影；黃
   for (let row = 0; row < 3; row++) for (let x = X0 - 40; x < X1 + 30;) { const w = 5 + r() * 7; bld(x + w / 2, Z0 - 8 - row * 11 - r() * 3, w, 6 + r() * 3, 5 + row * 5 + r() * 8); x += w + 2.5 + r() * 2; }
   for (let row = 0; row < 3; row++) for (let z = Z0 - 6; z < Z1 + 30;) { const d = 5 + r() * 7; bld(X0 - 8 - row * 11 - r() * 3, z + d / 2, 6 + r() * 3, d, 5 + row * 5 + r() * 8); z += d + 2.5 + r() * 2; }
 }
-const SHELF_HIT = [];   // 閱覽角書櫃的點擊範圍
+const SHELF_HIT = [], MEET_HIT = [];   // 閱覽角書櫃、會議室的點擊範圍
 
 // 各房間的地毯（派工時會亮）
 const zones = {};
@@ -599,7 +607,8 @@ for (const r of PLAN.rooms) {
     label2d(r.title, "room-tag", r.cx + 1.2, 0.05, r.z1 + 0.5);
     cyl(1.3, 1.3, 0.06, mat("#8a5a3b", 0.6), r.cx, 0.75, 0, 40); cyl(0.12, 0.12, 0.72, mat("#3a2c24"), r.cx, 0.36, 0, 12);
     for (let i = 0; i < 8; i++) { if (i === 0 || i === 6) continue; const a = i / 8 * Math.PI * 2; kenney("chairCushion", r.cx + Math.sin(a) * 1.85, Math.cos(a) * 1.85, { h: 0.9, rot: a + Math.PI, tint: K.chair }); }   // 南、西兩張留給站著開會的人（SPOT meeting／meeting2）
-    board(r.x1 - 0.2, 1.6, 0, 4.4, 1.4, -Math.PI / 2, "screen"); kenney("speaker", r.x1 - 0.6, r.z0 + 0.6, { h: 0.9 }); kenney("sideTable", r.x1 - 0.6, r.z1 - 0.7, { h: 0.6 }); bigPlant(r.x0 + 0.6, r.z0 + 0.6, 0.9);
+    { const hit = new THREE.Mesh(new THREE.BoxGeometry(r.x1 - r.x0, 2.4, r.z1 - r.z0), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(r.cx, 1.2, 0); scene.add(hit); MEET_HIT.push(hit); }   // 大螢幕是會議的 transcript（drawMeetScreen）
+    kenney("speaker", r.x1 - 0.6, r.z0 + 0.6, { h: 0.9 }); kenney("sideTable", r.x1 - 0.6, r.z1 - 0.7, { h: 0.6 }); bigPlant(r.x0 + 0.6, r.z0 + 0.6, 0.9);
   }
 }
 // 遊戲：桌球桌、撞球桌（在茶水間）
@@ -728,7 +737,8 @@ const REST = {
 };
 
 // 部門同事：在自己桌前就坐著，工作中就打字（Atlas 和你有自己的 REST）
-const deskRest = s => atSpot(s, ...AGENTS[s.id].home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit") : Date.now() < (s.talkUntil || 0) ? "talk" : "idle";
+const deskRest = s => atSpot(s, ...AGENTS[s.id].home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit") : /^meetSeat/.test(spotName(s)) ? "sit" : Date.now() < (s.talkUntil || 0) ? "talk" : "idle";
+const spotName = s => s.target ? Object.keys(SPOT).find(k => SPOT[k][0] === s.target.x && SPOT[k][1] === s.target.z) || "" : "";   // 會議座位上就坐著
 
 function play(s, key, fade = 0.35) {
   const next = s.actions[key];
@@ -1287,7 +1297,7 @@ function startWork(who, desc, ts, fx) {
 const $ = id => document.getElementById(id);
 function openCard(id) {
   if (!AGENTS[id] || !state[id]) return;
-  cardId = id; cardCtx = undefined; moodOpen = false; document.getElementById("shelf").hidden = true; $("person").hidden = false; renderCard();
+  cardId = id; cardCtx = undefined; moodOpen = false; document.getElementById("shelf").hidden = true; document.getElementById("meetPanel").hidden = true; $("person").hidden = false; renderCard();
   if (AGENTS[id].type && !DEMO) fetch("/ctx").then(r => r.json()).then(c => { if (cardId === id) { cardCtx = c[AGENTS[id].type] ?? null; renderCard(); } }).catch(() => {});
 }
 function closeCard() { cardId = null; $("person").hidden = true; }
@@ -1341,6 +1351,7 @@ renderer.domElement.addEventListener("pointerup", e => {
   const id = agentAt(e);
   if (id) return openCard(id);
   if (ray.intersectObjects(SHELF_HIT, false).length) openShelf();   // 點閱覽角的書櫃：書架
+  else if (ray.intersectObjects(MEET_HIT, false).length) openMeet();   // 點會議室：會議面板
 });
 // 滑過人物：游標變手指，提示可以點
 let hoverId = null, lastMove = 0;
@@ -1456,9 +1467,10 @@ function renderOffice() {
   for (const id of staff) {
     const s = state[id]; if (!s) continue;
     const p = INFO.people[id], b = p?.bubble || (deptBusy.has(id) ? { kind: "work", text: s.task && s.task !== "—" ? s.task : "處理中" } : null);
-    s.st.hidden = !b; s.st.className = "st " + (b?.kind || ""); s.st.textContent = b ? BUBBLE_ICON[b.kind] + b.text : "";
+    const text = b?.wait_on ? "等 " + b.wait_on.map(d => `${d.id}（${whoName(d.owner)}）`).join("、") : b?.text;   // 依賴等待：「等 T1（Ben）」
+    s.st.hidden = !b; s.st.className = "st " + (b?.kind || ""); s.st.textContent = b ? BUBBLE_ICON[b.kind] + text : "";
     s.tagEl.classList.toggle("nosess", !DEMO && !p?.session);
-    if (hasWork(id) && !s.chat && !s.moving && !atSpot(s, ...AGENTS[id].home)) moveTo(id, "home");
+    if (hasWork(id) && !inMeeting(id) && !s.chat && !s.moving && !atSpot(s, ...AGENTS[id].home)) moveTo(id, "home");   // 開會中的人留在會議室
   }
   renderRail(); if (cardId) renderCard(); if (!document.getElementById("shelf").hidden) renderShelf();
 }
@@ -1508,7 +1520,7 @@ function renderShelf() {
     ? `<ul class="shelf-list">${list.map(s => `<li><b>${esc(s.name)}</b><span>${esc(whoName(s.who))} · ${esc(fmtDay(s.date))} · <i class="${s.accepted ? "ok" : ""}">${s.accepted ? "✓ 已驗收" : "未驗收"}</i></span><span class="k">${esc(s.run_id)}${s.task_id ? " / " + esc(s.task_id) : ""}</span></li>`).join("")}</ul>`
     : "<p>還沒有交件。部門交件（runtime/runs/&lt;run&gt;/artifacts/）後會出現在這裡。</p>";
 }
-function openShelf() { closeCard(); document.getElementById("shelf").hidden = false; renderShelf(); pollOffice(); }
+function openShelf() { closeCard(); document.getElementById("meetPanel").hidden = true; document.getElementById("shelf").hidden = false; renderShelf(); pollOffice(); }
 document.getElementById("shelfBtn").onclick = openShelf;
 document.getElementById("shelfClose").onclick = () => { document.getElementById("shelf").hidden = true; };
 addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("shelf").hidden = true; });
@@ -1541,6 +1553,81 @@ function declutter() {
   declutterN++;
 }
 
+// ---------- 會議（/api/meeting，meeting.mjs 寫的 meeting/ 加上帳本）：面板只能看；大螢幕在發言交件後才多一行 ----------
+// 誰坐進會議室：他的 M1-<id> 還在 sent（發言中）；交件（submitted）就回座位。員工主持時，主持人在會議進行中（還沒寫計畫）也在會議室
+let MEETING = null;
+const DEMO_MEETING = (() => {
+  const L = (who, role, text, total) => ({ ts: new Date().toISOString(), who, role, text, tokens: { total }, tokens_source: "session" });
+  return { run_id: "demo-meeting", goal: "兩週內上線候補名單頁", host: "atlas", status: "進行中",
+    people: [{ id: "qa", speaking: false }, { id: "design", speaking: false }, { id: "mkt", speaking: true }],
+    lines: [L("atlas", "開場", "兩週內上線候補名單頁。找 Kim 測試、Ivy 視覺、Noah 文案；一輪、同時發言。", 21403),
+      L("qa", "發言", "我負責：上線前的測試清單\n我不做：寫程式\n我需要先拿到：design 的 home-visual.png\n我交出去的東西：test-plan.md\n風險：視覺晚交 → 測試延後 → 先測流程\n大小：小\n依據：README.md", 61230),
+      L("design", "發言", "我負責：首頁視覺\n我不做：文案\n我需要先拿到：mkt 的 headline.md\n我交出去的東西：home-visual.png\n風險：文案改版 → 重畫 → 留文字區塊\n大小：中\n依據：README.md", 58810)],
+    plan: null };
+})();
+const meetingSeat = {};   // 人 → 會議座位編號
+const inMeeting = id => !!MEETING && (MEETING.people.some(p => p.id === id && p.speaking) || (MEETING.status === "進行中" && MEETING.host === id && !!AGENTS[id]?.type));
+const MEET_LINES = () => (MEETING?.lines || []);
+// 會議室大螢幕：canvas 貼圖，transcript 有新的一行才重畫（不做逐字打字）
+const meetScreen = (() => {
+  const r = PLAN.rooms.find(x => x.kind === "meet"), cv = document.createElement("canvas"); cv.width = 1056; cv.height = 336;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.4), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.4 }));
+  m.position.set(r.x1 - 0.18, 1.6, 0); m.rotation.y = -Math.PI / 2; scene.add(m);
+  return { cv, tex, r, n: -1 };
+})();
+function drawMeetScreen() {
+  const lines = MEET_LINES(), key = lines.length + (MEETING?.status || "");
+  if (meetScreen.n === key) return; meetScreen.n = key;
+  const c = meetScreen.cv.getContext("2d"), W = meetScreen.cv.width, H = meetScreen.cv.height;
+  c.fillStyle = "#0b1220"; c.fillRect(0, 0, W, H);
+  c.font = `700 30px ${FONT}`; c.fillStyle = "#e8eef7";
+  c.fillText(MEETING ? `${short(MEETING.goal, 26)} · ${MEETING.status}` : "會議室（目前沒有會議）", 24, 46);
+  c.font = `500 24px ${FONT}`;
+  lines.slice(-6).forEach((l, i) => {
+    const y = 92 + i * 40, name = whoName(l.who) || l.who;
+    c.fillStyle = AGENTS[l.who]?.color || "#9aa5b1"; c.fillRect(24, y - 20, 8, 26);
+    c.fillStyle = "#cbd5e1"; c.fillText(`${name}（${l.role}）`, 42, y);
+    c.fillStyle = "#e8eef7"; c.fillText(short(String(l.text).replace(/\s+/g, " "), 30), 260, y);
+    c.fillStyle = "#86efac"; c.textAlign = "right"; c.fillText(l.tokens?.total == null ? "—" : `${(l.tokens.total / 1000).toFixed(1)}K`, W - 24, y); c.textAlign = "left";
+  });
+  meetScreen.tex.needsUpdate = true;
+}
+const roleCls = { 開場: "open", 發言: "say", 追問: "ask", 整理: "sum", 老闆: "boss" };
+function renderMeet() {
+  const el = document.getElementById("meetBody");
+  if (!MEETING) { el.innerHTML = "<p>目前沒有會議。跟 Atlas 說「開會：<目標>」就會開一場（可以指定誰主持）。</p>"; return; }
+  const M = MEETING, total = M.lines.reduce((n, l) => n + (l.tokens?.total || 0), 0);
+  const ppl = M.people.map(p => `${esc(whoName(p.id))}${p.speaking ? "（發言中）" : p.state === "submitted" || p.state === "accepted" ? "（已發言）" : ""}`).join("、");
+  const plan = M.plan ? `<div><h4>計畫${M.plan.approved ? "（已批准）" : "（等你批准：在對話裡跟 Atlas 說）"}</h4><ul>${M.plan.tasks.map(t => {
+    const n = M.plan.next, st = n.done.some(x => x.id === t.id) ? "✓ 完成" : n.running.some(x => x.id === t.id) ? "進行中" : n.stuck.some(x => x.id === t.id) ? "卡住" : n.ready.some(x => x.id === t.id) ? "可以派" : t.depends_on.length ? `等 ${t.depends_on.join("、")}` : "等批准";
+    return `<li><b>${esc(t.id)}</b> ${esc(t.title)} · ${esc(whoName(t.owner))} · <span class="k">${esc(st)}</span></li>`; }).join("")}</ul></div>` : "";
+  el.innerHTML = `<div><h4>目標</h4>${esc(M.goal)}</div><div><h4>主持人 · 狀態</h4>${esc(M.host === "owner" ? "你" : whoName(M.host))} · ${esc(M.status)}</div><div><h4>參與者</h4>${ppl}</div>
+    <div><h4>紀錄 · ${M.lines.length} 行 · ${total.toLocaleString()} tokens</h4><ol class="meet-lines">${M.lines.map(l => `<li class="${roleCls[l.role] || ""}"><b>${esc(l.who === "owner" ? "你" : whoName(l.who))}</b> <span class="k">${esc(l.role)} · ${l.tokens?.total == null ? "—" : l.tokens.total.toLocaleString() + " tokens"}${l.check && l.check !== "ok" ? " · " + esc(l.check) : ""}</span><div>${esc(l.text).replace(/\n/g, "<br>")}</div></li>`).join("")}</ol></div>${plan}`;
+}
+function applyMeeting() {
+  for (const id of staff) {
+    const s = state[id]; if (!s) continue;
+    if (inMeeting(id)) {
+      if (meetingSeat[id] === undefined) { const used = new Set(Object.values(meetingSeat)); meetingSeat[id] = [0, 1, 2, 3, 4, 5].find(i => !used.has(i)) ?? 0; }
+      const k = "meetSeat" + meetingSeat[id];
+      if (!atSpot(s, SPOT[k][0], SPOT[k][1])) moveTo(id, k);
+    } else if (meetingSeat[id] !== undefined) { delete meetingSeat[id]; if (!s.chat) moveTo(id, "home"); }   // 交件了：回座位
+  }
+  drawMeetScreen();
+  if (!document.getElementById("meetPanel").hidden) renderMeet();
+}
+async function pollMeeting() {
+  if (DEMO) MEETING = DEMO_MEETING;
+  else try { MEETING = await (await fetch("/api/meeting")).json(); } catch {}
+  applyMeeting();
+}
+setInterval(pollMeeting, 3000);
+function openMeet() { closeCard(); document.getElementById("shelf").hidden = true; document.getElementById("meetPanel").hidden = false; renderMeet(); pollMeeting(); }
+document.getElementById("meetBtn").onclick = openMeet;
+document.getElementById("meetClose").onclick = () => { document.getElementById("meetPanel").hidden = true; };
+addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("meetPanel").hidden = true; });
+
 const cast = DEMO ? Object.keys(AGENTS) : ["atlas", "owner", ...staff];
 const loadChar = name => (loadChar[name] ??= loader.loadAsync(CHARS + name + ".glb"));
 Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].head && loadChar(AGENTS[id].head)])))
@@ -1548,7 +1635,7 @@ Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].h
     cast.forEach((id, i) => makeAgent(id, models[i][0], models[i][1]));
     document.getElementById("loading").classList.add("hide");
     DEMO ? loop() : live();
-    pollOffice();
+    pollOffice(); pollMeeting();
   })
   .catch(err => {
     console.error(err);
