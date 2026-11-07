@@ -1,0 +1,16 @@
+{
+  "_說明": "封鎖網域的 hook：找 repo 根目錄的 scripts/tool-guard.py（清單在 blocked-domains.txt，預設是空的）。找不到腳本時只顯示一行警告、這次不檢查（不會把所有工具都擋住）；重要的封鎖請同時在 settings.local.json 的 permissions.deny 寫 WebFetch(domain:…)。你自己的權限設定請放 settings.local.json（不進 git）。",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel 2>/dev/null) || r=\"$CLAUDE_PROJECT_DIR/..\"; f=\"$r/scripts/tool-guard.py\"; if [ -f \"$f\" ]; then exec python3 \"$f\"; fi; echo \"tool-guard 找不到（$f）：這次沒有檢查封鎖網域\" >&2; exit 1"
+          }
+        ]
+      }
+    ]
+  }
+}

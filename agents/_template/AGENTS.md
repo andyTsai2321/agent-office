@@ -89,7 +89,7 @@
 
 ### 傳回 Atlas
 
-- 做完一定用 `SendMessage` 傳回 Atlas（session 名稱 `Atlas`）。
+- 做完一定用 `SendMessage` 傳回 Atlas（總經理的 session；老闆幫他改過名的話，名字看 `workspace/IDENTITY.md`，session 也是那個名字）。
 - 沒傳回 Atlas 就不算交卷。
 - 內容包含：狀態、摘要、artifact 路徑、blocker。
 

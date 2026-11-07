@@ -37,7 +37,7 @@ export function loadTasks(runsDir) {
 
 // 頭上泡泡：卡住 > 做事中 > 等上游（會議計畫的依賴）> 等驗收；只看還沒結案的 run、14 天內有動靜的任務
 // waits：planWaits() 給這個人的 [{ task, on: [{ id, owner }] }]
-export function bubbleFor(tasks, now, waits = []) {
+export function bubbleFor(tasks, now, waits = [], gm = "Atlas") {
   const live = tasks.filter(t => t.run_open && now - t.last <= FRESH).sort((a, b) => b.last - a.last);
   const name = t => `${t.task_id}${t.title ? " " + t.title : ""}`;
   const b = live.find(t => t.state === "blocked");
@@ -46,7 +46,7 @@ export function bubbleFor(tasks, now, waits = []) {
   if (w) return { kind: "work", text: (w.state === "revision_required" ? "修改 " : "") + name(w), ref: `${w.run_id}/${w.task_id}` };
   if (waits.length) { const w = waits[0]; return { kind: "wait", text: "等 " + w.on.map(d => `${d.id}（${d.owner}）`).join("、"), wait_on: w.on.map(d => ({ id: d.id, owner: d.owner })), ref: w.task }; }   // 畫面上把 owner id 換成名字
   const s = live.find(t => t.state === "submitted");
-  if (s) return { kind: "wait", text: `等 Atlas 驗收 ${s.task_id}`, ref: `${s.run_id}/${s.task_id}` };
+  if (s) return { kind: "wait", text: `等 ${gm} 驗收 ${s.task_id}`, ref: `${s.run_id}/${s.task_id}` };
   return null;
 }
 
@@ -90,7 +90,7 @@ export function directTurns(records, now) {
 }
 
 // GET /api/office 的回應。sessions：{ id: { at: 最後活動 ms, ctxK, direct } }，沒有 session 的人不在裡面
-export function officeData({ runtime, agentsDir, ids, sessions = {}, now = Date.now() }) {
+export function officeData({ runtime, agentsDir, ids, sessions = {}, now = Date.now(), gm = "Atlas" }) {
   const runsDir = path.join(runtime, "runs"), tasks = loadTasks(runsDir), people = {}, waits = planWaits(runsDir);
   for (const id of ids) {
     const mine = tasks.filter(t => t.worker === id), s = sessions[id] || null;
@@ -99,7 +99,7 @@ export function officeData({ runtime, agentsDir, ids, sessions = {}, now = Date.
     const open = mine.filter(t => t.run_open && OPEN.has(t.state)).length;
     people[id] = {
       session: !!s, onDuty: !!s && (now - s.at <= 30 * 60e3 || open > 0), open,
-      bubble: bubbleFor(mine, now, waits[id] || []),
+      bubble: bubbleFor(mine, now, waits[id] || [], gm),
       mood: mood({ tasks: mine, corrections, stars: [], ctxK: s?.ctxK ?? null, now }),
       collab: collab(tasks, id, now, s?.direct ?? 0),
     };

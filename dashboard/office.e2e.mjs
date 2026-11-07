@@ -22,7 +22,7 @@ writeTeam({ departments: [] });
 
 const port = 45000 + Math.floor(Math.random() * 4000);
 const server = spawn(process.execPath, [path.join(HERE, "server.mjs")], {
-  env: { ...process.env, OFFICE_PORT: String(port), OFFICE_TEAM_FILE: TEAM, OFFICE_SESSION_FILE: path.join(tmp, "none.jsonl"), OFFICE_RUNTIME: path.join(tmp, "runtime") }, stdio: ["ignore", "pipe", "pipe"] });
+  env: { ...process.env, OFFICE_PORT: String(port), OFFICE_TEAM_FILE: TEAM, OFFICE_SESSION_FILE: path.join(tmp, "none.jsonl"), OFFICE_RUNTIME: path.join(tmp, "runtime"), OFFICE_IDENTITY_FILE: path.join(tmp, "IDENTITY.md") }, stdio: ["ignore", "pipe", "pipe"] });
 await new Promise((ok, bad) => { server.stdout.on("data", d => String(d).includes("辦公室畫面") && ok()); server.on("exit", c => bad(new Error("server exit " + c))); });
 const URL = `http://127.0.0.1:${port}/`;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -247,7 +247,10 @@ try {
         + JSON.stringify({ type: "user", toolUseResult: { usage: { input_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40000 + i, output_tokens: 300 } }, message: { content: [{ type: "tool_result", tool_use_id: "t" + i }] } }) + "\n");
       fs.writeFileSync(path.join(tmp, "sp.txt"), speech(id)); M("said", run, id, "--file", path.join(tmp, "sp.txt"));
     }
-    await p.waitForFunction(() => { const { state, AGENTS } = window.office; return ["zoe", "amy", "ivy"].every(id => !state[id].moving && Math.hypot(state[id].root.position.x - AGENTS[id].home[0], state[id].root.position.z - AGENTS[id].home[1]) < 0.01); }, null, { timeout: 150000 });   // 從樓層另一頭走過來：headless 沒有 GPU 時一格最多 0.05 秒，走得比較慢
+    // 交件後沒有工作的人回到座位之後可能又起來閒逛：記下每個人「回到座位過」，不要求三個人同一刻都在座位上
+    await p.waitForFunction(() => { const { state, AGENTS } = window.office, seen = (window.__backHome ??= {});
+      for (const id of ["zoe", "amy", "ivy"]) if (!state[id].moving && Math.hypot(state[id].root.position.x - AGENTS[id].home[0], state[id].root.position.z - AGENTS[id].home[1]) < 0.01) seen[id] = true;
+      return ["zoe", "amy", "ivy"].every(id => seen[id]); }, null, { timeout: 150000, polling: 200 });   // 從樓層另一頭走過來：headless 沒有 GPU 時一格最多 0.05 秒，走得比較慢
     await p.click("#meetBtn");
     await p.waitForFunction(() => document.querySelectorAll(".meet-lines li").length === 4, null, { timeout: 10000 });
     const tr = fs.readFileSync(path.join(run, "meeting", "transcript.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
@@ -258,6 +261,21 @@ try {
     assert.match(await p.locator("#meetBody").innerText(), /主持人 · 狀態\s*你 · 進行中/);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "meeting-panel.png") });
     fs.rmSync(run, { recursive: true, force: true });
+    await p.close();
+  });
+
+  await ac("總經理的名字：沒設定時是 Atlas；IDENTITY.md 的「名字」改成 Nova → 名牌、會議面板都跟著變（程式裡的 id 還是 atlas）", async () => {
+    writeTeam({ departments: [] });
+    let p = await open();
+    assert.equal(await p.locator('.tag[data-id="atlas"] .name').evaluate(e => e.firstChild.textContent), "Atlas");
+    await p.close();
+    fs.writeFileSync(path.join(tmp, "IDENTITY.md"), "# Nova\n\n| 欄位 | 內容 |\n|---|---|\n| 名字 | Nova |\n| 職稱 | 總經理 |\n");
+    assert.equal((await (await fetch(URL + "team.json")).json()).gm.name, "Nova");
+    p = await open();
+    assert.equal(await p.locator('.tag[data-id="atlas"] .name').evaluate(e => e.firstChild.textContent), "Nova");
+    assert.equal(await p.locator('.rail [data-id="atlas"] .nm').innerText(), "Nova");
+    assert.match(await p.locator("#meetPanel .ph span").textContent(), /跟 Nova 說/);
+    fs.rmSync(path.join(tmp, "IDENTITY.md"));
     await p.close();
   });
 

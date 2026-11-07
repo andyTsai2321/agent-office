@@ -2,8 +2,32 @@
 node_modules/
 kenney-packs/
 runtime/
+
+# ---- 個人資料：一律不進 git（範本是 *.example.*，第一次跑 scripts/init-local.sh 才複製成真正的檔案） ----
+team.json
+office.json
+workspace/USER.md
+workspace/MEMORY.md
+workspace/IDENTITY.md
+workspace/ROUTINE.md
+workspace/AGENTS.local.md
 workspace/memory/
+/workspace/self-improving/
+workspace/proactivity/
 agents/*/memory/
 agents/*/.session-id
-/workspace/self-improving/
 agents/*/self-improving/
+agents/*/USER.md
+agents/*/MEMORY.md
+agents/*/NOW.md
+agents/*/HANDOVER.md
+# 你自己建的部門整個資料夾都不進 git（人設、規則都是你填的）；只有範本和現成的 CTO 留在 repo
+agents/*/
+!agents/_template/
+!agents/cto/
+local-skills/
+**/.claude/settings.local.json
+**/.mcp.json
+**/.playwright-mcp/
+.env*
+blocked-domains.txt
