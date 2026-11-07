@@ -71,6 +71,7 @@ cd ..
 
 ### 3. 建立步驟
 
+0. **現成的 CTO：** `agents/cto/` 已經照範本填好（Theo，技術長：技術選型、架構決策、寫 ADR；不寫也不審程式、不定產品範圍）。老闆要 CTO 時，先問名字和人設要不要改，改好就跳到第 3 步，`team.json` 那筆加 `"office": true`。
 1. 複製範本：
 
    ```bash
@@ -84,7 +85,7 @@ cd ..
 3. 把這個人加進 `team.json`：
    - 位置：`departments` 底下對應部門的 `people`。
    - 欄位：`id`、`name`、`title`、`does`（負責什麼）。
-   - 選填：`model`（辦公室外型，見 http://localhost:4545/lineup）。
+   - 選填：`model`（辦公室外型，見 http://localhost:4545/lineup）；`office: true`（坐前方的獨立辦公室，只有一間，給第一個標的人；閒著時跟你一樣大約每 4 分鐘才出來一次）。
 4. 開 session（見下一節「部門 session 掛在 Atlas 底下」）。
 5. 用 `ListAgents` 確認看得到這個 session，再建下一個人。
 

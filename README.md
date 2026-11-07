@@ -61,7 +61,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 - **交辦只跟 Atlas 說。** 如果你直接在部門的 session 交代事情，Atlas 不會追蹤，也不會驗收。
 - **看部門在做什麼：** 點側欄的那個 session，就是他完整的工作過程。
 - **辦公室畫面：** 跟 Atlas 說「打開辦公室畫面」，他會用 Desktop 的預覽窗格開 http://localhost:4545/（設定在 `workspace/.claude/launch.json`）。
-  - 做事時人物都坐在自己的座位；老闆和 Atlas 有自己的辦公室，閒著時大約每 4 分鐘才出來走一次；
+  - 做事時人物都坐在自己的座位；老闆、Atlas 和 `team.json` 標 `office` 的人有自己的辦公室，閒著時大約每 4 分鐘才出來走一次；
   - Atlas 在等你批准權限（紅）或等你回覆（黃）時，頭上會出現提示泡泡；
   - 點人物或名牌，會出現資訊卡（職稱、部門、負責什麼、最近在做什麼；部門還有 context 血條：<200K 綠、200–350K 黃、≥350K 紅）；
   - 畫面只能看，不能從這裡下指令；
@@ -75,6 +75,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 | 軟體開發 | 開發（寫程式、測試）、Tech Lead（審計畫和程式、只審不改）、產品（把想法寫成可驗收的規格） |
 | 文件與行政 | 行政（會議紀錄、信件草稿、進度報告） |
 | 內容 | 寫作（文章草稿）、編輯（校對、查證） |
+| 技術方向 | CTO（技術選型、架構決策、寫 ADR；不寫也不審程式）。`agents/cto/` 有一份現成的（Theo），加進 `team.json` 就能用 |
 
 名字和人設都由你決定。Atlas 會照你的回答，把每個人寫進 `agents/<id>/`。
 
@@ -92,7 +93,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
    ] }
    ```
 
-   `model` 是辦公室裡的外型，可以省略。辦公室有 6 組桌子、每組 2 個位子，部門照名單順序入座，最多 12 人。
+   `model` 是辦公室裡的外型，可以省略。辦公室有 6 組桌子、每組 2 個位子，部門照名單順序入座，最多 12 人。加 `"office": true` 的人（例如 CTO）坐前方的獨立辦公室，不佔桌子；辦公室只有一間，給第一個標的人。
 4. 在 Desktop 開 session：資料夾選 `agents/<id>/`，名稱用 `<名字>｜<部門>`，權限模式跟 Atlas 同一類。
 
 ## 檔案在哪

@@ -101,6 +101,22 @@ try {
     await p.close();
   });
 
+  await ac("獨立辦公室：第一個 \"office\": true 的人（CTO）坐前方玻璃房、不佔辦公桌；第二個標 office 的照常坐辦公桌；375／1280 名牌不重疊", async () => {
+    const t = team([1, 1]);
+    t.departments.unshift({ name: "技術長室", people: [{ ...person("cto", "Theo", "CTO", "技術選型、架構決策"), office: true }] });
+    t.departments[2].people[0].office = true;   // 第二個標 office 的人：辦公室只有一間，他坐辦公桌
+    writeTeam(t);
+    for (const w of [375, 1280]) {
+      const p = await open("", w, w === 375 ? 812 : 800);
+      assert.deepEqual(await ids(p), ["atlas", "cto", "owner", "p0-0", "p1-0"]);
+      const r = await p.evaluate(() => { const A = window.office.AGENTS, inRoom = ([x, z]) => x > 1.2 && x < 4.6 && z > 4.4 && z < 8.4;
+        return { cto: inRoom(A.cto.home) && A.cto.office === true, p10: !inRoom(A["p1-0"].home) && !A["p1-0"].office, role: A.cto.role }; });
+      assert.deepEqual(r, { cto: true, p10: true, role: "技術長室" });
+      assert.deepEqual((await overlaps(p)).out, [], `${w}px 名牌重疊`);
+      if (SHOTS && w === 1280) await p.screenshot({ path: path.join(SHOTS, "office-cto.png") });
+      await p.close();
+    }
+  });
   await ac("點名牌：資訊卡顯示名字、職稱、部門、負責什麼；Esc 或關閉後收起", async () => {
     writeTeam({ departments: [{ name: "開發部", people: [person("zoe", "Zoe", "Software Engineer", "寫設計、開發")] }] });
     const p = await open();

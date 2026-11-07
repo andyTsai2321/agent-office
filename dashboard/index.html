@@ -259,6 +259,7 @@ const DEMO_TEAM = [
   { name: "開發部", people: [{ id: "dev", name: "Ben", title: "Software Engineer" }] },
   { name: "產品部", people: [{ id: "product", name: "Amy", title: "Product Manager" }] },
   { name: "行政部", people: [{ id: "admin", name: "Cara", title: "Executive Assistant" }] },
+  { name: "技術長室", people: [{ id: "cto", name: "Theo", title: "CTO", does: "技術選型、架構決策、寫 ADR", office: true }] },
 ];
 const teamOf = t => Array.isArray(t?.departments) ? t.departments.filter(d => d && typeof d === "object") : [];
 const TEAM = DEMO ? DEMO_TEAM : await fetch("/team.json").then(r => r.json()).then(teamOf).catch(() => []);
@@ -269,8 +270,17 @@ const POD_COLORS = ["#8b5cf6", "#2f80ed", "#e05297", "#e5603f", "#a0785a", "#16a
 const LOOKS = ["male-a", "female-b", "male-c", "female-c", "male-f", "female-e", "female-f", "male-e", "female-d", "female-a", "male-b"];
 const plain = v => String(v ?? "").replace(/[<>&"]/g, "");
 const seats = [];   // 有人坐的辦公桌組：{ zone, title, color }
+// 獨立辦公室：team.json 裡第一個 "office": true 的人（例如 CTO）不坐辦公桌，坐前方這間玻璃房；只有一間，之後標 office 的照常坐辦公桌
+const ROOM = { x0: 1.2, x1: 4.6, z0: 4.4, z1: 8.4, seat: [2.9, 6.0], color: "#4d7c0f" };
+let officeId = null;
 for (const dept of TEAM) {
-  const people = (Array.isArray(dept.people) ? dept.people : []).filter(p => p && /^[a-z0-9-]+$/.test(p.id) && !AGENTS[p.id]);   // 缺 id、id 不合法、重複的 id 都略過
+  let people = (Array.isArray(dept.people) ? dept.people : []).filter(p => p && /^[a-z0-9-]+$/.test(p.id) && !AGENTS[p.id]);   // 缺 id、id 不合法、重複的 id 都略過
+  const boss = !officeId && people.find(p => p.office === true);
+  if (boss) {
+    officeId = boss.id; people = people.filter(p => p !== boss);
+    const look = /^(fe)?male-[a-f]$/.test(boss.model) ? boss.model : "male-e";
+    AGENTS[boss.id] = { name: plain(boss.name), role: plain(dept.name), title: plain(boss.title), does: plain(boss.does), m: plain(boss.name).slice(0, 2), color: ROOM.color, home: [...ROOM.seat], model: look, type: boss.id, zone: boss.id, office: true };
+  }
   for (let i = 0; i < people.length && seats.length < PODS.length; i += 2) {
     const [cx, cz] = PODS[seats.length], color = POD_COLORS[seats.length], zone = people[i].id;
     seats.push({ zone, title: plain(dept.name), color });
@@ -538,6 +548,13 @@ function pod(name, title, color, cx, cz, dual = false) {
   zone(name, color, cx - 2.1, cx + 2.1, cz - 1.9, cz + 1.4, title);
   for (const dx of [-0.85, 0.85]) { desk(cx + dx, cz, dual); chair(cx + dx, cz - 0.8, 0); }
   box(3.6, 1.05, 0.07, std(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.25), 0.7), cx, 0.53, cz - 1.45);
+}
+if (officeId) {   // 獨立辦公室：玻璃牆（門在北牆東段）、桌子、椅子、白板上的架構圖
+  const { x0, x1, z0, z1, seat: [sx, sz] } = ROOM, a = AGENTS[officeId];
+  zone(officeId, ROOM.color, x0, x1, z0, z1, a.role);
+  glassWall(x1 - x0 - 0.8, 0.06, (x0 + x1 - 0.8) / 2, z0); glassWall(x1 - x0, 0.06, (x0 + x1) / 2, z1);
+  glassWall(0.06, z1 - z0, x0, (z0 + z1) / 2); glassWall(0.06, z1 - z0, x1, (z0 + z1) / 2);
+  desk(sx, sz + 0.8, true); chair(sx, sz, 0); plant(x1 - 0.35, z1 - 0.35, 0.7);
 }
 PODS.forEach(([cx, cz], i) => pod(seats[i]?.zone || "pod" + i, seats[i]?.title || "", seats[i]?.color || "#9a8f84", cx, cz, i === 0));
 // 各部門的專屬道具
@@ -1107,10 +1124,10 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const short = (s, n) => (s = String(s ?? "")).length > n ? s.slice(0, n) + "…" : s;
 let idleTimer, lastActive = 0, nextWander = 0;
 // 做事時（working／thinking）一律坐在自己的座位：不管用什麼工具、收到訊息、回覆，都不離座。
-// 有獨立辦公室的人（老闆、Atlas）閒著時，平均每 OFFICE_OUT_MS 才走出辦公室一次（實際 ±25%；閒晃、打桌球都算）。
+// 有獨立辦公室的人（老闆、Atlas、team.json 標 office 的那個人）閒著時，平均每 OFFICE_OUT_MS 才走出辦公室一次（實際 ±25%；閒晃、打桌球都算）。
 // 想讓他們更常／更少出來，就改這個數字；開放區同事不受影響。
 const OFFICE_OUT_MS = 4 * 60 * 1000;
-const OFFICE = new Set(["owner", "atlas"]);
+const OFFICE = new Set(["owner", "atlas", ...(officeId ? [officeId] : [])]);   // team.json 標 "office": true 的那個人也有獨立辦公室
 const officeNext = {};
 // 現在可以走出辦公室嗎（開放區的人永遠可以）；第一次出門排在 25%～100% 的間隔之後，不會一打開頁面就全跑出來
 const mayLeave = id => !OFFICE.has(id) || Date.now() >= (officeNext[id] ??= Date.now() + OFFICE_OUT_MS * (0.25 + Math.random() * 0.75));
@@ -1143,9 +1160,11 @@ setInterval(() => {
     if (!s || s.moving || s.chat || !["idle", "done"].includes(s.s)) continue;
     if (t < (staffNext[id] ??= t + 4000 + Math.random() * 20000)) continue;
     const free = STAFF_WANDER.filter(k => !taken.has(spotKey(SPOT[k][0], SPOT[k][1])));
-    const pick = !atSpot(s, ...AGENTS[id].home) || !free.length ? "home" : free[Math.floor(Math.random() * free.length)];
+    const home = atSpot(s, ...AGENTS[id].home);
+    if (home && !mayLeave(id)) { staffNext[id] = t + 5000; continue; }   // 有獨立辦公室的人還不到出門時間：留在座位
+    const pick = !home || !free.length ? "home" : free[Math.floor(Math.random() * free.length)];
     moveTo(id, pick);
-    if (pick !== "home") taken.add(spotKey(SPOT[pick][0], SPOT[pick][1]));
+    if (pick !== "home") { taken.add(spotKey(SPOT[pick][0], SPOT[pick][1])); leftOffice(id); }
     staffNext[id] = t + (pick === "home" ? 20000 : 8000) + Math.random() * 15000;
   }
 }, 1000);
@@ -1170,7 +1189,7 @@ const CHATS = [
   ["好想下班", "才下午三點耶"],
 ];
 const chatLine = (id, text) => { const b = state[id].bubble; b.textContent = text; b.classList.add("show"); state[id].talkUntil = Date.now() + 2400; };
-const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s); };
+const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s) && mayLeave(id); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let chatting = false;
 async function smallTalk() {
@@ -1181,7 +1200,7 @@ async function smallTalk() {
   const lines = CHATS[Math.floor(Math.random() * CHATS.length)];
   const ok = () => [a, b].every(id => state[id].chat && ["idle", "done"].includes(state[id].s));
   SPOT.chatA = [pa[0], pa[1], Math.PI / 2]; SPOT.chatB = [pb[0], pb[1], -Math.PI / 2];   // 左邊的人面向右、右邊的面向左
-  state[a].chat = state[b].chat = true;
+  state[a].chat = state[b].chat = true; leftOffice(a); leftOffice(b);
   moveTo(a, "chatA"); moveTo(b, "chatB");
   for (let i = 0; i < 60 && ok() && (state[a].moving || state[b].moving); i++) await wait(500);
   if (ok()) { emote(a, "wave"); await wait(1200); }
