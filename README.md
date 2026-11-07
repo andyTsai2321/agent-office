@@ -61,11 +61,17 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 - **交辦只跟 Atlas 說。** 如果你直接在部門的 session 交代事情，Atlas 不會追蹤，也不會驗收。
 - **看部門在做什麼：** 點側欄的那個 session，就是他完整的工作過程。
 - **辦公室畫面：** 跟 Atlas 說「打開辦公室畫面」，他會用 Desktop 的預覽窗格開 http://localhost:4545/（設定在 `workspace/.claude/launch.json`）。
-  - 做事時人物都坐在自己的座位；老闆、Atlas 和 `team.json` 標 `office` 的人有自己的辦公室，閒著時大約每 4 分鐘才出來走一次；
+  - 版面是「中央大廳」：你和 Atlas 在正中間的圓形主管亭，部門區沿著四周排（腰高矮牆，一個部門一間、同一排）；還有玻璃主管室、茶水間（桌球、撞球）、8 人會議室、閱覽角，窗外是城市景。17 點以後是黃昏光線（網址加 `?t=day`／`?t=dusk` 可以指定）；
+  - 做事時人物都坐在自己的座位；手上有工作的人不會起來閒逛；老闆、Atlas 和 `team.json` 標 `office` 的人有自己的辦公室，閒著時大約每 4 分鐘才出來走一次；
+  - 每個人頭上的泡泡來自派工帳本：⌨ 做事中（任務編號＋標題）、⏳ 等 Atlas 驗收、⛔ 卡住（blocked 和原因）；
+  - 左邊是名冊（外圈綠：工作中、黃：卡住或等人、灰：閒著；還沒開 session 的人整顆灰色），右上是小地圖（點一下鏡頭跳過去，「重設視角」回全景）；
+  - 點閱覽角的書櫃（或工具列的「書架」）看最近 20 件交件：檔名、誰交的、日期、有沒有驗收；
   - Atlas 在等你批准權限（紅）或等你回覆（黃）時，頭上會出現提示泡泡；
   - 點人物或名牌，會出現資訊卡（職稱、部門、負責什麼、最近在做什麼；部門還有 context 血條：<200K 綠、200–350K 黃、≥350K 紅）；
+  - 資訊卡上的工作狀態（近 7 天）：😊 順、😐 普通、😣 卡（退件、blocked、被糾正）、🥱 累（context > 350K 或手上 3 件以上沒交）；點一下列出是哪幾件事算出來的。只用來顯示，不會寫進任何 prompt。還有「這個月合作幾次」「跟誰合作幾次」（同事之間先用「一起出現在同一個 run」計算）；
+  - 名牌太擠時（例如手機），比較不重要的名牌會先藏起來，名冊裡都看得到；放大就會出現；
   - 畫面只能看，不能從這裡下指令；
-  - `?demo` 是示範用的模擬畫面；`/lineup` 列出所有人物外型。
+  - `?demo` 是示範用的模擬畫面（7 個人、示範泡泡和交件）；`/lineup` 列出所有人物外型。
 - **對話太長：** Claude 會自動壓縮。真的卡住，請 Atlas 幫那個部門開新的 session（名稱不變），記憶檔都還在。
 
 ## 範例分工（給第一次訪談參考）
@@ -93,7 +99,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
    ] }
    ```
 
-   `model` 是辦公室裡的外型，可以省略。辦公室有 6 組桌子、每組 2 個位子，部門照名單順序入座，最多 12 人。加 `"office": true` 的人（例如 CTO）坐前方的獨立辦公室，不佔桌子；辦公室只有一間，給第一個標的人。
+   `model` 是辦公室裡的外型，可以省略。辦公室有 6 間部門區、每間一排最多 4 個位子，部門照名單順序入座（一個部門一間；部門超過 6 個時，小部門會共用一間），最多 12 人。加 `"office": true` 的人（例如 CTO）坐玻璃主管室，不佔部門座位；主管室有 3 間，給前 3 個標的人。沒人用的房間會變成休息室、遊戲間、專注區。
 4. 在 Desktop 開 session：資料夾選 `agents/<id>/`，名稱用 `<名字>｜<部門>`，權限模式跟 Atlas 同一類。
 
 ## 檔案在哪
@@ -114,7 +120,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 

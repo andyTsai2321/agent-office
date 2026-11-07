@@ -85,7 +85,7 @@ cd ..
 3. 把這個人加進 `team.json`：
    - 位置：`departments` 底下對應部門的 `people`。
    - 欄位：`id`、`name`、`title`、`does`（負責什麼）。
-   - 選填：`model`（辦公室外型，見 http://localhost:4545/lineup）；`office: true`（坐前方的獨立辦公室，只有一間，給第一個標的人；閒著時跟你一樣大約每 4 分鐘才出來一次）。
+   - 選填：`model`（辦公室外型，見 http://localhost:4545/lineup）；`office: true`（坐玻璃主管室，有 3 間，給前 3 個標的人；閒著時跟你一樣大約每 4 分鐘才出來一次）。
 4. 開 session（見下一節「部門 session 掛在 Atlas 底下」）。
 5. 用 `ListAgents` 確認看得到這個 session，再建下一個人。
 

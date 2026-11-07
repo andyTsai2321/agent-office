@@ -5,10 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { officeData, directTurns } from "./work.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
 const PORT = Number(process.env.OFFICE_PORT || 4545);
+const RUNTIME = process.env.OFFICE_RUNTIME ? path.resolve(process.env.OFFICE_RUNTIME) : path.join(ROOT, "runtime");   // 測試用：指到 fixture
 const KEEP = 200;
 
 const events = [];
@@ -241,6 +243,22 @@ export const server = http.createServer((req, res) => {
   if (req.url === "/ctx") {   // 每個部門目前 session 的 context（K）；沒有 session 是 null。資訊卡打開時才讀
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(JSON.stringify(Object.fromEntries(deptIds().map(d => { const f = latest(projOf(path.join(ROOT, "agents", d))); return [d, f ? ctxK(tailRecords(f)) : null]; }))));
+  }
+  if (req.url === "/layout.mjs") {   // 版面（瀏覽器和 node 測試共用同一份）
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
+    return fs.createReadStream(path.join(HERE, "layout.mjs")).pipe(res);
+  }
+  if (req.url === "/api/office") {   // 泡泡、書架、工作狀態、合作次數（work.mjs）；頁面每 15 秒讀一次
+    const now = Date.now(), sessions = {};
+    for (const d of deptIds()) {
+      const f = latest(projOf(path.join(ROOT, "agents", d)));
+      if (!f) continue;
+      const recs = tailRecords(f);
+      sessions[d] = { at: fs.statSync(f).mtimeMs, ctxK: ctxK(recs), direct: directTurns(recs, now) };
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    try { return res.end(JSON.stringify(officeData({ runtime: RUNTIME, agentsDir: path.join(ROOT, "agents"), ids: deptIds(), sessions, now }))); }
+    catch (e) { return res.end(JSON.stringify({ error: String(e.message || e), people: {}, shelf: [] })); }
   }
   if (req.url === "/lineup") {   // 角色選單：看全部 Kenney 角色長怎樣
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });

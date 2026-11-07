@@ -6,12 +6,15 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { chromium } from "./test/playwright.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "office-e2e-")), TEAM = path.join(tmp, "team.json");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "office-e2e-")), TEAM = path.join(tmp, "team.json"), RUNS = path.join(tmp, "runtime", "runs");
+fs.mkdirSync(RUNS, { recursive: true });
+const ledger = (...a) => execFileSync("python3", [path.join(HERE, "..", "skills/agent-dispatch/scripts/ledger.py"), ...a], { stdio: "pipe" });
 const writeTeam = v => fs.writeFileSync(TEAM, typeof v === "string" ? v : JSON.stringify(v));
 const person = (id, name, title = "Engineer", does = "做事") => ({ id, name, title, does });
 const team = sizes => ({ departments: sizes.map((n, d) => ({ name: `部門${d + 1}`, people: Array.from({ length: n }, (_, i) => person(`p${d}-${i}`, `P${d}${i}`)) })) });
@@ -19,7 +22,7 @@ writeTeam({ departments: [] });
 
 const port = 45000 + Math.floor(Math.random() * 4000);
 const server = spawn(process.execPath, [path.join(HERE, "server.mjs")], {
-  env: { ...process.env, OFFICE_PORT: String(port), OFFICE_TEAM_FILE: TEAM, OFFICE_SESSION_FILE: path.join(tmp, "none.jsonl") }, stdio: ["ignore", "pipe", "pipe"] });
+  env: { ...process.env, OFFICE_PORT: String(port), OFFICE_TEAM_FILE: TEAM, OFFICE_SESSION_FILE: path.join(tmp, "none.jsonl"), OFFICE_RUNTIME: path.join(tmp, "runtime") }, stdio: ["ignore", "pipe", "pipe"] });
 await new Promise((ok, bad) => { server.stdout.on("data", d => String(d).includes("辦公室畫面") && ok()); server.on("exit", c => bad(new Error("server exit " + c))); });
 const URL = `http://127.0.0.1:${port}/`;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -38,9 +41,9 @@ async function open(q = "", w = 1280, h = 800) {
   return p;
 }
 const ids = p => p.evaluate(() => [...document.querySelectorAll(".tag")].map(t => t.dataset.id).sort());
-// 名牌：看得見的 .name 兩兩不重疊；每個人的名牌位置都不同（＝座位不重複）
+// 名牌和房間標示：看得見的 .name、.room-tag 兩兩不重疊；每個人的名牌位置都不同（＝座位不重複）
 const overlaps = p => p.evaluate(() => {
-  const r = [...document.querySelectorAll(".tag .name")].filter(e => e.offsetParent).map(e => [e.closest(".tag").dataset.id, e.getBoundingClientRect()]);
+  const r = [...document.querySelectorAll(".tag .name, .room-tag")].filter(e => e.offsetParent).map(e => [e.closest(".tag")?.dataset.id || e.textContent, e.getBoundingClientRect()]);
   const out = [];
   for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
     const a = r[i][1], b = r[j][1];
@@ -101,17 +104,17 @@ try {
     await p.close();
   });
 
-  await ac("獨立辦公室：第一個 \"office\": true 的人（CTO）坐前方玻璃房、不佔辦公桌；第二個標 office 的照常坐辦公桌；375／1280 名牌不重疊", async () => {
-    const t = team([1, 1]);
+  await ac("主管室：前 3 個 \"office\": true 的人（CTO 等）各坐一間玻璃主管室、不佔部門座位；第 4 個標 office 的照常坐部門區；375／1280 名牌不重疊", async () => {
+    const t = team([1, 1, 1, 1]);
     t.departments.unshift({ name: "技術長室", people: [{ ...person("cto", "Theo", "CTO", "技術選型、架構決策"), office: true }] });
-    t.departments[2].people[0].office = true;   // 第二個標 office 的人：辦公室只有一間，他坐辦公桌
+    for (const d of [1, 2, 3]) t.departments[d].people[0].office = true;   // 再 3 個標 office：主管室只有 3 間，第 4 個（p2-0）坐部門區
     writeTeam(t);
     for (const w of [375, 1280]) {
       const p = await open("", w, w === 375 ? 812 : 800);
-      assert.deepEqual(await ids(p), ["atlas", "cto", "owner", "p0-0", "p1-0"]);
-      const r = await p.evaluate(() => { const A = window.office.AGENTS, inRoom = ([x, z]) => x > 1.2 && x < 4.6 && z > 4.4 && z < 8.4;
-        return { cto: inRoom(A.cto.home) && A.cto.office === true, p10: !inRoom(A["p1-0"].home) && !A["p1-0"].office, role: A.cto.role }; });
-      assert.deepEqual(r, { cto: true, p10: true, role: "技術長室" });
+      assert.deepEqual(await ids(p), ["atlas", "cto", "owner", "p0-0", "p1-0", "p2-0", "p3-0"]);
+      const r = await p.evaluate(() => { const { AGENTS: A, PLAN } = window.office, roomAt = ([x, z]) => PLAN.rooms.find(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+        return ["cto", "p0-0", "p1-0", "p2-0", "p3-0"].map(id => [id, !!A[id].office, roomAt(A[id].home)?.kind]).concat([["role", A.cto.role]]); });
+      assert.deepEqual(r, [["cto", true, "exec"], ["p0-0", true, "exec"], ["p1-0", true, "exec"], ["p2-0", false, "dept"], ["p3-0", false, "dept"], ["role", "技術長室"]]);
       assert.deepEqual((await overlaps(p)).out, [], `${w}px 名牌重疊`);
       if (SHOTS && w === 1280) await p.screenshot({ path: path.join(SHOTS, "office-cto.png") });
       await p.close();
@@ -174,6 +177,54 @@ try {
     assert.deepEqual((await overlaps(p)).out, []);
     assert.equal(errors.length, before, errors.slice(before).join("；"));
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "office-demo.png") });
+    await p.close();
+  });
+
+  for (const [w, h] of [[375, 812], [1280, 800], [2560, 1440]]) for (const q of ["", "?demo"]) await ac(`P 版面 ${q ? "示範隊伍" : "0 人"} 在 ${w}px：主管亭、部門區、會議室、閱覽角都在；名牌和房間標示不重疊`, async () => {
+    writeTeam({ departments: [] });
+    const p = await open(q, w, h);
+    if (q) await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => ({ rooms: window.office.PLAN.rooms.map(r => r.kind), tags: [...document.querySelectorAll(".room-tag")].map(e => e.textContent) }));
+    assert.ok(["cafe", "meet", "lib"].every(k => r.rooms.includes(k)) && r.tags.includes("主管亭"), JSON.stringify(r));
+    assert.deepEqual((await overlaps(p)).out, []);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `office-${q ? "demo" : "empty"}-${w}.png`) });
+    await p.close();
+  });
+
+  await ac("真資料：泡泡和書架跟帳本對得上；有工作的人不閒逛（25 秒內不離座）；沒有 session 的人在名冊是灰的", async () => {
+    writeTeam({ departments: [{ name: "開發部", people: [person("zoe", "Zoe"), person("kai", "Kai")] }, { name: "行政部", people: [person("amy", "Amy")] }] });
+    const run = path.join(RUNS, "e2e-run");
+    ledger("init", run, "--objective", "e2e");
+    ledger("update", run, "T1", "sent", "--worker", "zoe", "--title", "做首頁", "--artifact", "artifacts/home.md");
+    ledger("update", run, "T1", "working");
+    ledger("update", run, "T2", "sent", "--worker", "amy", "--title", "訂會議室");
+    ledger("update", run, "T2", "blocked", "--reason", "等你回覆");
+    fs.writeFileSync(path.join(run, "artifacts", "home.md"), "x"); fs.writeFileSync(path.join(run, "artifacts", "notes.txt"), "y");
+    const api = await (await fetch(URL + "api/office")).json();
+    const p = await open();
+    await p.waitForFunction(() => document.querySelector('.tag[data-id="zoe"] .st:not([hidden])'), null, { timeout: 20000 });
+    const st = id => p.evaluate(id => { const e = document.querySelector(`.tag[data-id="${id}"] .st`); return e.hidden ? null : e.textContent; }, id);
+    assert.equal(await st("zoe"), "⌨ " + api.people.zoe.bubble.text); assert.equal(api.people.zoe.bubble.text, "T1 做首頁");
+    assert.equal(await st("amy"), "⛔ " + api.people.amy.bubble.text); assert.equal(api.people.amy.bubble.text, "卡住 T2：等你回覆");
+    assert.equal(await st("kai"), null);
+    assert.ok(await p.evaluate(() => document.querySelector('.rail [data-id="zoe"]').classList.contains("off")), "沒有 session 的人名冊要是灰的");
+    await p.click("#shelfBtn");
+    await p.waitForFunction(() => !document.getElementById("shelf").hidden && document.querySelectorAll(".shelf-list li").length);
+    const shelf = await p.evaluate(() => [...document.querySelectorAll(".shelf-list li b")].map(b => b.textContent));
+    assert.deepEqual(shelf, api.shelf.map(s => s.name)); assert.deepEqual(shelf.sort(), ["home.md", "notes.txt"]);
+    assert.match(await p.locator(".shelf-list li", { hasText: "home.md" }).innerText(), /Zoe/);
+    let moved = 0;
+    for (let i = 0; i < 50; i++) {
+      moved = Math.max(moved, await p.evaluate(() => { const { state, AGENTS } = window.office; return Math.max(...["zoe", "amy"].map(id => Math.hypot(state[id].root.position.x - AGENTS[id].home[0], state[id].root.position.z - AGENTS[id].home[1]))); }));
+      await p.waitForTimeout(500);
+    }
+    assert.equal(moved, 0, "有工作的人離開了座位");
+    await p.click('.tag[data-id="zoe"] .name');
+    await p.waitForFunction(() => document.querySelector("#person .moodbtn"));
+    await p.click("#person .moodbtn");
+    const card = await p.locator("#person").innerText();
+    assert.ok(card.includes(api.people.zoe.mood.label) && card.includes("這個月合作 1 次") && card.includes("跟 Amy 合作 1 次"), card);
+    fs.rmSync(run, { recursive: true, force: true });
     await p.close();
   });
 

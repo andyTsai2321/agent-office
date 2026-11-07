@@ -140,14 +140,37 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .bar i { display: block; height: 100%; background: var(--c); border-radius: 999px; transition: width .5s; }
 @media (max-width: 1020px) { .below { grid-template-columns: minmax(0, 1fr); } .kpis { margin-left: 0; } }
 @media (max-width: 560px) {
-  .hub-tag { display: none; }   /* 「Desktop」看板字樣：375px 時貼著 Atlas 的名牌（B8 m2） */
-  .tag.lift .name { transform: translateY(-180%); }   /* 同一組桌子的兩個人：第二個人的名牌往上錯開，不疊在一起（375px 實測） */
   .ev { grid-template-columns: 52px 1fr; }
   .ev .type, .ev .who { grid-column: 2; }
   .ev .txt { grid-column: 1 / -1; }
   .stage { margin: 8px; }
   .tag .bubble { max-width: 130px; font-size: 11px; }
   .room-tag { font-size: 9px; }
+}
+/* P 中央大廳：頭上的工作泡泡、左側名冊、右上小地圖、書架、工作狀態 */
+.tag .st { width: max-content; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto 2px; padding: 1px 7px; border-radius: 7px; font-size: 10.5px; background: #fffdf8; color: #3b3127; border-left: 3px solid #22c55e; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.tag .st.wait { background: #fff4d6; color: #7a4b00; border-left-color: #f59e0b; font-weight: 600; }
+.tag .st.blocked { background: #ffe1e1; color: #8a1c1c; border-left-color: #dc2626; font-weight: 600; }
+.tag .st[hidden] { display: none; }
+.tag.nosess .name { filter: grayscale(.9); opacity: .6; }
+.tag.hid, .room-tag.hid { display: none; }
+.rail { position: absolute; left: 10px; top: 10px; max-height: calc(100% - 20px); z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 8px 5px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; }
+.rail .r { all: unset; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 46px; font-size: 10px; color: var(--text); cursor: pointer; text-align: center; }
+.rail .r:focus-visible .av { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rail .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 11px; background: var(--c); box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ring, #cfc8bd); }
+.rail .nm { max-width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail .r.off { opacity: .55; } .rail .r.off .av { filter: grayscale(1) brightness(1.15); }
+.minimap { position: absolute; right: 10px; top: 10px; z-index: 4; padding: 5px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: var(--shadow); }
+.minimap canvas { display: block; width: 200px; height: 155px; border-radius: 8px; cursor: pointer; }
+.shelf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.shelf-list li { display: grid; gap: 1px; border-bottom: 1px solid var(--line); padding-bottom: 6px; overflow-wrap: anywhere; }
+.shelf-list span { font-size: 11.5px; color: var(--muted); } .shelf-list i { font-style: normal; } .shelf-list i.ok { color: var(--ok); font-weight: 700; }
+.person .k, .shelf-list .k { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+.person .mood ul { margin-top: 6px; }
+@media (max-width: 560px) {
+  .rail { left: 6px; top: 6px; padding: 6px 3px; gap: 4px; } .rail .r { width: 34px; font-size: 8.5px; } .rail .av { width: 22px; height: 22px; font-size: 9px; } .rail .nm { max-width: 34px; }
+  .minimap { right: 6px; top: 6px; padding: 3px; } .minimap canvas { width: 84px; height: 65px; }
+  .tag .st { font-size: 9px; max-width: 110px; padding: 0 5px; }
 }
 </style>
 </head>
@@ -186,6 +209,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
             <button class="btn" data-mode="2d" aria-pressed="false">2D</button>
             <button class="btn" data-mode="3d" aria-pressed="true">3D</button>
             <button class="btn" id="cam">重設視角</button>
+            <button class="btn" id="shelfBtn" title="最近 20 件交件（也可以點閱覽角的書櫃）">書架</button>
           </div>
         </div>
         <div class="stage">
@@ -193,6 +217,12 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
           <div class="toast" id="toast"><span class="dot"></span><div><b id="toastT"></b><span id="toastS"></span></div></div>
           <div class="loading" id="loading">載入 3D 人物中…</div>
           <div class="hint">拖曳旋轉 · 滾輪縮放 · 點人物看資訊</div>
+          <nav class="rail" id="rail" aria-label="名冊（點頭像看資訊）"></nav>
+          <div class="minimap"><canvas id="mm" width="400" height="310" role="img" aria-label="辦公室小地圖：點一下鏡頭跳過去"></canvas></div>
+          <aside class="person" id="shelf" hidden aria-label="書架">
+            <div class="ph"><div><b>書架</b><span>最近 20 件交件</span></div><button class="x" id="shelfClose" type="button" aria-label="關閉">×</button></div>
+            <div class="pb" id="shelfBody"></div>
+          </aside>
           <aside class="person" id="person" hidden>
             <div class="ph"><div class="av" id="pAv"></div><div><b id="pName"></b><span id="pRole"></span></div><button class="x" id="pClose" type="button" aria-label="關閉">×</button></div>
             <div class="pb" id="pBody"></div>
@@ -245,60 +275,43 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { planOffice, route, PAV, SPOTS, WANDER as WANDER_SPOTS, CHAT_SPOTS as LAYOUT_CHAT_SPOTS, FLOOR, PR } from "/layout.mjs";
 
 const CHARS = "/assets/kenney/characters/character-";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
+// 時段光線：白天、黃昏兩種（17 點到隔天 6 點用黃昏）；網址加 ?t=day 或 ?t=dusk 可以指定
+const DUSK = (new URLSearchParams(location.search).get("t") || ((h => h >= 17 || h < 6)(new Date().getHours()) ? "dusk" : "day")) === "dusk";
 const AGENTS = {
-  atlas:    { name: "Atlas",    role: "總經理",     title: "General Manager", does: "接你的需求、寫派工單、派給部門、驗收後回報你", m: "A", color: "#4f5dff", home: [-5.5, -7.45], model: "male-d", head: "male-b" },   // 西裝身體配 male-b 的頭
-  owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [-10.5, -7.5],  model: "male-d", boss: true },
+  atlas:    { name: "Atlas",    role: "總經理",     title: "General Manager", does: "接你的需求、寫派工單、派給部門、驗收後回報你", m: "A", color: "#4f5dff", home: [...PAV.atlas], model: "male-d", head: "male-b", zone: "pav" },   // 西裝身體配 male-b 的頭；坐在中央主管亭東側
+  owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [...PAV.owner],  model: "male-d", boss: true, zone: "pav" },   // 主管亭西側
 };
-// 部門同事：Atlas 建部門時寫進 <專案根目錄>/team.json。部門依序坐一組辦公桌，一組兩張桌子，超過兩人就接著坐下一組
+// 部門同事：Atlas 建部門時寫進 <專案根目錄>/team.json。版面（layout.mjs）依 team.json 的順序排：同部門同一間、同一排，"office": true 的人進主管室
 let cardId = null, cardCtx;   // cardCtx：資訊卡那個部門的 context K（undefined = 還沒讀到）   // 資訊卡正在看誰（status() 會用到，所以宣告在最前面）
 const DEMO_TEAM = [
-  { name: "開發部", people: [{ id: "dev", name: "Ben", title: "Software Engineer" }] },
-  { name: "產品部", people: [{ id: "product", name: "Amy", title: "Product Manager" }] },
-  { name: "行政部", people: [{ id: "admin", name: "Cara", title: "Executive Assistant" }] },
+  { name: "開發部", people: [{ id: "dev", name: "Ben", title: "Software Engineer", does: "寫程式、修 bug、寫測試" }, { id: "qa", name: "Kim", title: "QA Engineer", does: "測試、交件前檢查" }] },
+  { name: "產品部", people: [{ id: "product", name: "Amy", title: "Product Manager", does: "需求、規格、排優先順序" }] },
+  { name: "設計部", people: [{ id: "design", name: "Ivy", title: "Designer", does: "介面、視覺、原型" }] },
+  { name: "行銷部", people: [{ id: "mkt", name: "Noah", title: "Marketing Lead", does: "定位、文案、通路" }] },
+  { name: "行政部", people: [{ id: "admin", name: "Cara", title: "Executive Assistant", does: "行程、文件、雜務" }] },
   { name: "技術長室", people: [{ id: "cto", name: "Theo", title: "CTO", does: "技術選型、架構決策、寫 ADR", office: true }] },
 ];
 const teamOf = t => Array.isArray(t?.departments) ? t.departments.filter(d => d && typeof d === "object") : [];
 const TEAM = DEMO ? DEMO_TEAM : await fetch("/team.json").then(r => r.json()).then(teamOf).catch(() => []);
 // 熱更新：Atlas 建好或刪掉部門後（team.json 改了），3 秒內重新載入頁面，不用手動重新整理
 if (!DEMO) { const sig = JSON.stringify(TEAM); setInterval(() => fetch("/team.json").then(r => r.json()).then(t => { if (JSON.stringify(teamOf(t)) !== sig) location.reload(); }).catch(() => {}), 3000); }
-const PODS = [[-10.3, -1.6], [-5.8, -1.6], [-1.3, -1.6], [-10.3, 3.6], [-5.8, 3.6], [-1.3, 3.6]];   // 每組辦公桌的中心 [x, z]
-const POD_COLORS = ["#8b5cf6", "#2f80ed", "#e05297", "#e5603f", "#a0785a", "#16a36a"];
 const LOOKS = ["male-a", "female-b", "male-c", "female-c", "male-f", "female-e", "female-f", "male-e", "female-d", "female-a", "male-b"];
 const plain = v => String(v ?? "").replace(/[<>&"]/g, "");
-const seats = [];   // 有人坐的辦公桌組：{ zone, title, color }
-// 獨立辦公室：team.json 裡第一個 "office": true 的人（例如 CTO）不坐辦公桌，坐前方這間玻璃房；只有一間，之後標 office 的照常坐辦公桌
-const ROOM = { x0: 1.2, x1: 4.6, z0: 4.4, z1: 8.4, seat: [2.9, 6.0], color: "#4d7c0f" };
-let officeId = null;
-for (const dept of TEAM) {
-  let people = (Array.isArray(dept.people) ? dept.people : []).filter(p => p && /^[a-z0-9-]+$/.test(p.id) && !AGENTS[p.id]);   // 缺 id、id 不合法、重複的 id 都略過
-  const boss = !officeId && people.find(p => p.office === true);
-  if (boss) {
-    officeId = boss.id; people = people.filter(p => p !== boss);
-    const look = /^(fe)?male-[a-f]$/.test(boss.model) ? boss.model : "male-e";
-    AGENTS[boss.id] = { name: plain(boss.name), role: plain(dept.name), title: plain(boss.title), does: plain(boss.does), m: plain(boss.name).slice(0, 2), color: ROOM.color, home: [...ROOM.seat], model: look, type: boss.id, zone: boss.id, office: true };
-  }
-  for (let i = 0; i < people.length && seats.length < PODS.length; i += 2) {
-    const [cx, cz] = PODS[seats.length], color = POD_COLORS[seats.length], zone = people[i].id;
-    seats.push({ zone, title: plain(dept.name), color });
-    people.slice(i, i + 2).forEach((p, k) => {
-      const look = /^(fe)?male-[a-f]$/.test(p.model) ? p.model : LOOKS[(Object.keys(AGENTS).length - 2) % LOOKS.length];
-      AGENTS[p.id] = { name: plain(p.name), role: plain(dept.name), title: plain(p.title), does: plain(p.does), m: plain(p.name).slice(0, 2), color, home: [cx + (k ? 0.85 : -0.85), cz - 0.8], model: look, type: p.id, zone, lift: k === 1 };   // 同一組的第二個人：手機上名牌往上錯開（CSS .tag.lift；他離鏡頭較近、名牌本來比較低，所以要抬比較多）
-    });
-  }
+const PLAN = planOffice(TEAM);
+for (const [id, p] of Object.entries(PLAN.people)) {
+  const look = /^(fe)?male-[a-f]$/.test(p.model) ? p.model : LOOKS[(Object.keys(AGENTS).length - 2) % LOOKS.length];
+  AGENTS[id] = { name: plain(p.name), role: p.dept, title: plain(p.title), does: plain(p.does), m: plain(p.name).slice(0, 2), color: p.color, home: [...p.home], model: look, type: id, zone: p.room, office: !!p.office, lift: p.lift || 0 };
 }
-// [x, z, 面向]
-const SPOT = {
-  inbox: [-9.9, -5.6, Math.PI], meet: [-11.0, -5.6, Math.PI],                       // 到 CEO 桌前報告
-  lib1: [-0.7, -7.9, Math.PI], lib2: [1.7, -7.9, Math.PI], lib3: [2.9, -7.9, Math.PI], shelf: [-1.9, -7.9, Math.PI],   // 書櫃
-  devDesk: [-10.3, -0.4, Math.PI], mktDesk: [-10.3, 4.8, Math.PI],
-  whiteboard: [-12.3, -1.6, -Math.PI / 2], kanban: [-5.8, -3.2, Math.PI], designboard: [-1.3, -3.2, Math.PI], server: [-8.0, -1.7, Math.PI],
-  meeting: [-5.8, 5.6, 0],
-  pool: [7.1, 1.0, Math.PI / 2], kitchen: [7.6, -7.7, Math.PI], pingpong: [6.85, -4.4, Math.PI / 2], pingpong2: [10.35, -4.4, -Math.PI / 2], beanbag: [10.3, 7.4, -Math.PI / 2] };
-const WANDER = ["whiteboard", "kanban", "designboard", "server", "shelf", "meeting", "home", "home", "mktDesk", "pool", "kitchen", "pingpong", "beanbag", "pool", "kitchen"];
+const officeIds = Object.keys(AGENTS).filter(id => AGENTS[id].office);
+let INFO = { people: {}, shelf: [] };   // /api/office 的資料（泡泡、書架、工作狀態）；?demo 用示範資料
+// [x, z, 面向]：閒晃、聊天、遊戲的地點都在 layout.mjs（繞路測試用同一份）
+const SPOT = { ...SPOTS, lib3: SPOTS.shelf };   // lib3：示範劇本用的名字
+const WANDER = [...WANDER_SPOTS, "home", "home"];
 const LABEL = { idle: "待命", thinking: "思考中", working: "工作中", waiting: "等你回覆", done: "完成", offline: "離線", none: "未建立" };
 
 /* ---------- 場景 ---------- */
@@ -315,15 +328,15 @@ labelRenderer.domElement.className = "labels";
 view.appendChild(labelRenderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--stage").trim() || "#dfe3ea");
+scene.background = new THREE.Color(DUSK ? "#2b2a33" : "#f1e6d6");
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.4;
 
 // 等角視角（正交鏡頭）：從右前方斜上看，看得到後牆和左牆
-const VIEW_H = 17.5;
+let VIEW_H = 34;   // 畫面高度（公尺）：resize() 依長寬比調整，整層樓（44×34）都放得進來
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-const TARGET0 = new THREE.Vector3(0, 0, 0.3);
+const TARGET0 = new THREE.Vector3(0, 0, -3.0);   // 稍微往後：後排的名牌不會被畫面上緣切掉
 const CAM0 = TARGET0.clone().add(new THREE.Vector3(30, 30, 30));   // 等角：從右前方斜上看
 camera.position.copy(CAM0);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -331,17 +344,17 @@ controls.target.copy(TARGET0);
 controls.enableDamping = true;
 window.office = { camera, controls };   // 方便在 console 調鏡頭
 controls.enablePan = false;
-controls.minZoom = 0.8; controls.maxZoom = 5;
+controls.minZoom = 0.8; controls.maxZoom = 6; controls.zoomToCursor = true;   // 樓層變大：滾輪往游標的地方放大
 controls.minPolarAngle = 0.6; controls.maxPolarAngle = 1.1;
 controls.minAzimuthAngle = 0.25; controls.maxAzimuthAngle = 1.3;
 
 const hemi = new THREE.HemisphereLight(0xfff1dd, 0x5a4636, 1.1);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe2bd, 2.2);
-sun.position.set(14, 18, 6);
+sun.position.set(-14, 26, 12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 16, bottom: -16, near: 1, far: 70 });
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 100 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene.add(sun);
 
@@ -354,9 +367,14 @@ function cyl(rt, rb, h, mat, x, y, z, seg = 24) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
   m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
 }
+const ROOM_TAGS = [];   // 房間標示：名牌碰到時讓位（declutter）
+const tagSize = new WeakMap(), _v = new THREE.Vector3();   // declutter 用（tick 一開始就會呼叫，要宣告在前面）
+let declutterN = 0;
 function label2d(html, cls, x, y, z, parent = scene) {
   const el = document.createElement("div"); el.className = cls; el.innerHTML = html;
-  const o = new CSS2DObject(el); o.position.set(x, y, z); parent.add(o); return o;
+  const o = new CSS2DObject(el); o.position.set(x, y, z); parent.add(o);
+  if (/\broom-tag\b/.test(cls)) ROOM_TAGS.push({ o, el, wrap: el });
+  return o;
 }
 
 function planks() {
@@ -382,37 +400,111 @@ const M = {
   window: std(0x1e2c4a, 0.2, 0, { emissive: 0x2a3d66, emissiveIntensity: 0.9 }),
 };
 
-// 地板與牆：26 × 18，後牆 z=-9、左牆 x=-13；前方與右方開放給鏡頭
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(26, 18), M.floor);
-floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-box(26, 3.2, 0.25, M.wall, 0, 1.6, -9.15);
-box(0.25, 3.2, 18, M.wall, -13.15, 1.6, 0);
-for (const z of [-6.6, 0.4]) box(0.05, 1.5, 2.2, M.window, -13.0, 1.9, z);   // 左牆窗（CEO 室、開發部）
-box(0.05, 1.5, 2.2, M.window, -13.0, 1.9, 7.2);
-box(26, 0.14, 0.05, M.trim, 0, 0.07, -9.0); box(0.05, 0.14, 18, M.trim, -13.0, 0.07, 0);
+// ---------- P 中央大廳：暖木地板、石材大廳、腰高矮牆的部門區、透明玻璃主管室、窗外城市 ----------
+// 素材：Kenney Furniture Kit（CC0）＋ three.js 基本形狀＋canvas 畫的貼圖，沒有其他外部素材
+const K = { floor: "#c98f5c", floor2: "#b97f4f", hall: DUSK ? "#cdbda6" : "#eadcc5", wall: "#f3e6d3", trim: "#7a4e30", low: "#e6d3b8", desk: "#d6aa7c", chair: "#6b4a33" };
+const mcache = {};
+const mat = (c, r = 0.85, m = 0, extra = {}) => mcache[c + "|" + r + "|" + m + JSON.stringify(extra)] ??= std(c, r, m, extra);
+const GLASS = new THREE.MeshStandardMaterial({ color: 0xdbe9ef, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
+const slab = (x0, z0, x1, z1, c, top = 0, t = 0.1) => box(x1 - x0, t, z1 - z0, typeof c === "object" ? c : mat(c, 0.8), (x0 + x1) / 2, top - t / 2, (z0 + z1) / 2);
+function wallSeg([x0, z0], [x1, z1], kind) {   // layout.mjs 的牆：腰高矮牆（上面一排綠籬）或透明玻璃
+  const alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0), len = Math.hypot(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const B = (w, h, y, m) => box(alongX ? len : w, h, alongX ? w : len, m, cx, y, cz);
+  if (kind === "low") { B(0.22, 1.05, 0.525, mat(K.low)); B(0.3, 0.12, 1.11, mat("#5f8a52", 0.9)); return; }
+  B(0.04, 2.6, 1.3, GLASS).castShadow = false; B(0.06, 0.05, 2.62, mat(K.trim, 0.6)); B(0.07, 0.06, 0.03, mat(K.trim, 0.6));
+  for (let u = 0; u <= len + 1e-6; u += len / Math.max(1, Math.round(len / 3))) box(0.05, 2.6, 0.05, mat(K.trim, 0.6), alongX ? Math.min(x0, x1) + u : x0, 1.3, alongX ? z0 : Math.min(z0, z1) + u);
+}
+const BOOKS = [0xb5523b, 0x3f6e9a, 0x7c9a5b, 0xd8a943, 0x7b5e8f, 0x4f9aa8, 0xc8795a, 0x2f4858];
+function bookwall(x, z, w, h, rot) {   // 書牆：外框＋每層一排書
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  const add = (gw, gh, gd, c, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), mat(c)); o.position.set(px, py, pz); o.castShadow = o.receiveShadow = true; g.add(o); };
+  add(w, h, 0.05, K.trim, 0, h / 2, -0.17); add(0.05, h, 0.38, K.trim, -w / 2, h / 2, 0); add(0.05, h, 0.38, K.trim, w / 2, h / 2, 0);
+  const rows = Math.round(h / 0.42); let seed = Math.abs(Math.round(x * 7 + z * 13)) + 3;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let r = 0; r <= rows; r++) add(w, 0.04, 0.38, K.trim, 0, r * h / rows, 0);
+  for (let r = 0; r < rows; r++) for (let u = -w / 2 + 0.06; u < w / 2 - 0.1;) {
+    const bw = 0.05 + rnd() * 0.05, bh = (h / rows - 0.06) * (0.6 + rnd() * 0.35);
+    if (rnd() > 0.12) add(bw, bh, 0.26, BOOKS[Math.floor(rnd() * BOOKS.length)], u + bw / 2, r * h / rows + 0.02 + bh / 2, 0.02);
+    u += bw + 0.008 + (rnd() > 0.93 ? 0.18 : 0);
+  }
+  return g;
+}
+function board(x, y, z, w, h, rot, kind) {   // 牆上的板子：kanban 看板、chart 圖表、diagram 架構圖、swatch 色票、screen 螢幕
+  decal((c, W, H) => {
+    c.fillStyle = kind === "screen" ? "#0b1220" : "#f7f5f0"; c.fillRect(0, 0, W, H); frame(c, W, H, "#6b6259", 10);
+    let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+    if (kind === "kanban") for (let col = 0; col < 4; col++) for (let k = 0; k < 3 + col % 2; k++) sticky(c, 24 + col * (W - 40) / 4, 24 + k * 74, 62, ["#f7d36b", "#9fd3c7", "#f4a3a8", "#b9c7f0"][col]);
+    if (kind === "chart") for (let i = 0; i < 7; i++) { const bh = 30 + rnd() * (H - 80); c.fillStyle = i === 6 ? "#e5603f" : "#9aa5b1"; c.fillRect(30 + i * (W - 60) / 7, H - 24 - bh, (W - 60) / 7 - 12, bh); }
+    if (kind === "swatch") for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { c.fillStyle = `hsl(${i * 60 + j * 10}, 55%, ${45 + j * 15}%)`; c.fillRect(24 + i * (W - 40) / 6, 24 + j * (H - 40) / 3, (W - 40) / 6 - 10, (H - 40) / 3 - 10); }
+    if (kind === "diagram") { c.strokeStyle = "#4f6bd8"; c.lineWidth = 5; c.font = `600 24px ${FONT}`; c.fillStyle = "#4f6bd8"; c.textAlign = "center"; c.textBaseline = "middle";
+      [["client", 0.2, 0.3], ["api", 0.5, 0.3], ["db", 0.35, 0.72], ["queue", 0.75, 0.72]].forEach(([t, u, v]) => { c.strokeRect(W * u - 60, H * v - 24, 120, 48); c.fillText(t, W * u, H * v); }); }
+    if (kind === "screen") for (let i = 0; i < 5; i++) { c.fillStyle = ["#22c55e", "#f59e0b", "#60a5fa", "#a78bfa", "#22c55e"][i]; c.fillRect(24, 24 + i * (H - 40) / 5, 40 + rnd() * (W - 90), 14); }
+  }, w, h, x, y, z, rot);
+}
+const bigPlant = (x, z, s = 1) => {   // 大株植物：盆＋幾顆綠球（比 Kenney 的小盆栽有存在感）
+  cyl(0.22 * s, 0.26 * s, 0.42 * s, mat("#e8e1d6"), x, 0.21 * s, z, 20);
+  [[0, 0.95, 0, 0.42], [0.2, 0.75, 0.1, 0.3], [-0.18, 0.8, -0.08, 0.32], [0.05, 1.25, -0.05, 0.3]].forEach(([dx, dy, dz, r], i) => {
+    const o = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), mat(i % 2 ? "#6a9a55" : "#4f7d4a", 0.9)); o.position.set(x + dx * s, dy * s, z + dz * s); o.castShadow = true; scene.add(o); });
+};
+const roundT = (x, z, n = 3) => { kenney("tableRound", x, z, { h: 0.74 }); [[-0.8, 0, Math.PI / 2], [0.8, 0, -Math.PI / 2], [0, 0.8, Math.PI], [0, -0.8, 0]].slice(0, n).forEach(([dx, dz, r]) => kenney("chairCushion", x + dx, z + dz, { h: 0.9, rot: r, tint: K.chair })); };
+const sofaSet = (x, z, tint, face = Math.PI) => { kenney("loungeSofa", x, z + (face ? 0.9 : -0.9), { h: 0.85, rot: face, tint }); kenney("tableCoffee", x, z + (face ? -0.3 : 0.3), { h: 0.4 }); };
+const bean = (x, z, c) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 14), mat(c, 0.95)); b.scale.set(1, 0.6, 1); b.position.set(x, 0.27, z); b.castShadow = true; scene.add(b); };
+function seat(x, z, color, dual = false, tint = K.desk) { kenney("desk", x, z + 0.75, { h: DESK_H, tint }); for (const dx of dual ? [-0.4, 0.4] : [0]) kenney("computerScreen", x + dx, z + 0.87, { h: 0.5, y: DESK_H, rot: Math.PI }); kenney("computerKeyboard", x, z + 0.6, { h: 0.04, y: DESK_H, rot: Math.PI }); kenney("chairDesk", x, z, { h: 0.95, rot: Math.PI, tint: color }); }
+
+// 地板、外牆（後、左兩面）、窗外城市
+slab(FLOOR.x0 - 0.2, FLOOR.z0 - 0.2, FLOOR.x1 + 0.2, FLOOR.z1 + 0.2, K.hall, 0, 0.3);
+function skylineTex() {   // 窗玻璃：天空漸層＋遠方建築剪影；黃昏換暖色、遠方的窗會亮
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const x = cv.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 256); if (DUSK) { g.addColorStop(0, "#5b4a7a"); g.addColorStop(0.6, "#f29a63"); g.addColorStop(1, "#ffd7a0"); } else { g.addColorStop(0, "#9cc6e6"); g.addColorStop(1, "#e8f1f6"); }
+  x.fillStyle = g; x.fillRect(0, 0, 512, 256); let s = 11; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (const [base, col] of [[150, DUSK ? "#7a5f78" : "#a9bccb"], [190, DUSK ? "#4a3b52" : "#7f95a8"]]) for (let u = 0; u < 512;) { const w = 18 + r() * 40, h = 40 + r() * 110; x.fillStyle = col; x.fillRect(u, base - h + 60, w, 256); if (DUSK) { x.fillStyle = "#ffd98a"; for (let wy = base - h + 70; wy < 250; wy += 9) for (let wx = u + 3; wx < u + w - 4; wx += 7) if (r() > 0.55) x.fillRect(wx, wy, 3, 4); } u += w + 2; }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+{
+  const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = FLOOR, sky = skylineTex();
+  const WIN = new THREE.MeshStandardMaterial({ map: sky, emissive: 0xffffff, emissiveMap: sky, emissiveIntensity: DUSK ? 0.85 : 0.45, roughness: 0.3 });
+  box(X1 - X0, 3.4, 0.3, mat(K.wall, 0.95), 0, 1.7, Z0); box(0.3, 3.4, Z1 - Z0, mat(K.wall, 0.95), X0, 1.7, 0);
+  for (let u = X0 + 0.6; u < X1 - 1; u += 3) box(2.5, 2.2, 0.05, WIN, u + 1.25, 1.65, Z0 + 0.17);
+  for (let u = Z0 + 0.6; u < Z1 - 1; u += 3) box(0.05, 2.2, 2.5, WIN, X0 + 0.17, 1.65, u + 1.25);
+  for (let u = X0; u <= X1; u += 3) box(0.3, 3.4, 0.3, mat(K.trim, 0.6), u, 1.7, Z0);
+  for (let u = Z0; u <= Z1; u += 3) box(0.3, 3.4, 0.3, mat(K.trim, 0.6), X0, 1.7, u);
+  // 遠景：牆外三排大樓（方塊＋窗格貼圖，越遠越高；黃昏只有窗格會亮）。材質只做幾種共用，不每棟各一份
+  const winTex = glow => { const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x = cv.getContext("2d"); x.fillStyle = glow ? "#000" : "#fff"; x.fillRect(0, 0, 64, 64); x.fillStyle = DUSK ? "#ffd27a" : "#8fa9bd"; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) x.fillRect(4 + i * 16, 4 + j * 16, 9, 10); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 6); return t; };
+  const wt = winTex(false), we = winTex(true), cols = DUSK ? ["#5c5560", "#6d6070", "#4f4a58", "#7a6a6a"] : ["#e9e2d6", "#d7dde3", "#cfc6b8", "#bfcad3"];
+  const bm = cols.map(c => new THREE.MeshStandardMaterial({ color: c, map: wt, roughness: 0.8, ...(DUSK ? { emissive: 0xffc070, emissiveMap: we, emissiveIntensity: 0.9 } : {}) }));
+  slab(X0 - 70, Z0 - 70, X1 + 20, Z1 + 20, DUSK ? "#6d6466" : "#d8d2c6", -0.32, 0.05);
+  let s = 5; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const bld = (x, z, w, d, h) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bm[Math.floor(r() * bm.length)]); o.position.set(x, h / 2 - 0.3, z); o.receiveShadow = true; scene.add(o); };
+  for (let row = 0; row < 3; row++) for (let x = X0 - 40; x < X1 + 30;) { const w = 5 + r() * 7; bld(x + w / 2, Z0 - 8 - row * 11 - r() * 3, w, 6 + r() * 3, 5 + row * 5 + r() * 8); x += w + 2.5 + r() * 2; }
+  for (let row = 0; row < 3; row++) for (let z = Z0 - 6; z < Z1 + 30;) { const d = 5 + r() * 7; bld(X0 - 8 - row * 11 - r() * 3, z + d / 2, 6 + r() * 3, d, 5 + row * 5 + r() * 8); z += d + 2.5 + r() * 2; }
+}
+const SHELF_HIT = [];   // 閱覽角書櫃的點擊範圍
 
 // 各房間的地毯（派工時會亮）
 const zones = {};
-function zone(name, color, x0, x1, z0, z1, title) {
+function zone(name, color, x0, x1, z0, z1, title, tagAt = [x0 + 1.1, z0 + 0.35]) {
   const mat = std(new THREE.Color(color).lerp(new THREE.Color(0x3a332d), 0.68), 0.98, 0, { emissive: color, emissiveIntensity: 0 });
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.8, z1 - z0 - 0.8), mat);
   rug.userData.rug = true;
   rug.rotation.x = -Math.PI / 2; rug.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2); rug.receiveShadow = true; scene.add(rug);
   zones[name] = { mat, target: 0 };
-  if (title) label2d(title, "room-tag", x0 + 1.1, 0.05, z0 + 0.35);
+  if (title) label2d(title, "room-tag", tagAt[0], 0.05, tagAt[1]);
 }
 
-// 玻璃隔間
-function glassWall(w, d, x, z) { box(w, 2.3, d, M.glass, x, 1.15, z); box(w, 0.05, d, M.trim, x, 2.3, z); box(w, 0.05, d, M.trim, x, 0.03, z); }
 
 // 家具：Kenney Furniture Kit（CC0），依指定高度等比縮放，底部貼地（或貼在 y 上）
 const furnLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const furnCache = {};
-function kenney(name, x, z, { h = 1, y = 0, rot = 0 } = {}) {
+// tint：只換這一個物件的顏色（先 clone 材質）；色相用 tint，只用原本的亮度做深淺
+function kenney(name, x, z, { h = 1, y = 0, rot = 0, tint = null } = {}) {
   (furnCache[name] ??= furnLoader.loadAsync("/assets/kenney/furniture/" + name + ".glb")).then(g => {
     const o = g.scene.clone(true);
     o.rotation.y = rot;
-    o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+    o.traverse(m => {
+      if (!m.isMesh) return;
+      m.castShadow = m.receiveShadow = true;
+      if (tint) { const re = mt => { const c = mt.clone(), k = mt.color; c.color = new THREE.Color(tint).multiplyScalar(0.7 + 0.6 * (0.3 * k.r + 0.59 * k.g + 0.11 * k.b)); return c; }; m.material = Array.isArray(m.material) ? m.material.map(re) : re(m.material); }
+    });
     let b = new THREE.Box3().setFromObject(o);
     o.scale.multiplyScalar(h / (b.max.y - b.min.y));
     b = new THREE.Box3().setFromObject(o);
@@ -445,13 +537,6 @@ function fillShelves(o) {
   if (mode2d) flatten(books, true);
 }
 const DESK_H = 0.76;
-function desk(x, z, dual = false) {
-  kenney("desk", x, z, { h: DESK_H });
-  for (const dx of dual ? [-0.4, 0.4] : [0]) kenney("computerScreen", x + dx, z + 0.12, { h: 0.5, y: DESK_H, rot: Math.PI });
-  kenney("computerKeyboard", x, z - 0.15, { h: 0.04, y: DESK_H, rot: Math.PI });
-}
-function plant(x, z, s = 1) { kenney("pottedPlant", x, z, { h: 1.1 * s }); }
-function chair(x, z, rot = 0) { kenney("chairDesk", x, z, { h: 0.95, rot: rot + Math.PI }); }
 
 // 牆上的東西：用 canvas 畫成貼圖（白板、看板、海報、軟木板…）
 function decal(draw, w, h, x, y, z, rotY = 0) {
@@ -469,153 +554,103 @@ const sticky = (c, x, y, s, color, lines = 2) => {
   c.strokeStyle = "rgba(0,0,0,.45)"; c.lineWidth = 3;
   for (let i = 0; i < lines; i++) { c.beginPath(); c.moveTo(x + 10, y + 18 + i * 14); c.lineTo(x + s - 12 - (i % 2) * 14, y + 18 + i * 14); c.stroke(); }
 };
-const WALL = -8.98;
-// 部門牌
-function plaque(text, x) {
-  decal((c, W, H) => { c.fillStyle = "#2b2622"; c.fillRect(0, 0, W, H); c.fillStyle = "#f3ede4"; c.font = `700 ${H * 0.52}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, W / 2, H / 2 + 2); }, 1.3, 0.3, x, 2.75, WALL + 0.02);
-}
-// 白板：架構圖與待辦
-function whiteboard(x, y = 1.6, z = WALL + 0.02, rot = 0) {
-  decal((c, W, H) => {
-    c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#9aa3ad", 12);
-    c.lineWidth = 5; c.strokeStyle = "#2f6fd6"; c.font = `600 26px ${FONT}`; c.fillStyle = "#2f6fd6";
-    [[40, 50, "Desktop"], [250, 50, "Atlas"], [460, 50, "Agents"], [250, 190, "Knowledge"]].forEach(([bx, by, t]) => { c.strokeRect(bx, by, 170, 64); c.fillText(t, bx + 18, by + 42); });
-    c.strokeStyle = "#d1402c"; c.beginPath(); c.moveTo(210, 82); c.lineTo(250, 82); c.moveTo(420, 82); c.lineTo(460, 82); c.moveTo(335, 114); c.lineTo(335, 190); c.stroke();
-    c.strokeStyle = "#1f9d55"; c.font = `600 22px ${FONT}`; c.fillStyle = "#1f9d55";
-    ["✓ Desktop 上線", "✓ 辦公室畫面", "□ 建立開發部 agent"].forEach((t, i) => c.fillText(t, 470, 200 + i * 32));
-  }, 3.0, 1.35, x, y, z, rot);
-}
-function poster(text, bg, x, y = 1.8, w = 0.9, h = 1.15, z = WALL + 0.02, rot = 0) {
-  decal((c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); c.fillStyle = "#fff"; c.font = `800 ${W * 0.2}px ${FONT}`; c.textAlign = "center"; c.fillText(text, W / 2, H * 0.55); c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(W * 0.2, H * 0.68, W * 0.6, 6); }, w, h, x, y, z, rot);
-}
-function painting(x) {
-  decal((c, W, H) => {
-    c.fillStyle = "#f2e8d8"; c.fillRect(0, 0, W, H);
-    c.fillStyle = "#e07a5f"; c.beginPath(); c.arc(W * 0.35, H * 0.45, H * 0.25, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#3d5a80"; c.fillRect(W * 0.5, H * 0.25, W * 0.3, H * 0.5);
-    c.fillStyle = "#f2cc8f"; c.fillRect(W * 0.15, H * 0.7, W * 0.7, H * 0.08);
-    frame(c, W, H, "#2b2118", 22);
-  }, 1.6, 1.1, x, 1.75, WALL + 0.02);
-}
-function calendar(x) {
-  decal((c, W, H) => {
-    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); c.fillStyle = "#d1402c"; c.fillRect(0, 0, W, H * 0.22);
-    c.fillStyle = "#fff"; c.font = `700 ${H * 0.13}px ${FONT}`; c.textAlign = "center"; c.fillText("OCT", W / 2, H * 0.16);
-    c.fillStyle = "#c9c2b8"; for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) c.fillRect(14 + k * (W - 28) / 7, H * 0.3 + r * H * 0.13, (W - 28) / 7 - 6, H * 0.1);
-    c.fillStyle = "#4f5dff"; c.fillRect(14 + 5 * (W - 28) / 7, H * 0.3 + 3 * H * 0.13, (W - 28) / 7 - 6, H * 0.1);
-  }, 0.7, 0.8, x, 1.75, WALL + 0.02);
-}
-function wallClock(x) {
-  decal((c, W, H) => {
-    c.fillStyle = "#f5f2ea"; c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 4, 0, Math.PI * 2); c.fill(); c.lineWidth = 8; c.strokeStyle = "#2b2622"; c.stroke();
-    c.lineWidth = 6; c.beginPath(); c.moveTo(W / 2, H / 2); c.lineTo(W / 2, H * 0.22); c.moveTo(W / 2, H / 2); c.lineTo(W * 0.72, H / 2); c.stroke();
-  }, 0.5, 0.5, x, 2.45, WALL + 0.02);
-}
 
 // 立著的板子（不靠牆的地方用）
 function standBoard(draw, w, h, x, z) {
   decal(draw, w, h, x, 1.35, z);
   for (const dx of [-w / 2 + 0.05, w / 2 - 0.05]) box(0.04, 1.35, 0.04, M.deskLeg, x + dx, 0.67, z - 0.03);
 }
-// 開放式辦公室：只有 CEO 室與總經理室有玻璃牆，各部門是開放空間裡的辦公桌群；右邊是休息區
-const B = -8.8;   // 後牆內側
-// CEO 室（左後角，兩面窗）
-zone("ceo", "#9a6a45", -12.8, -8.2, B, -4.5, "CEO 室");
-glassWall(0.06, 4.4, -8.0, -6.6); glassWall(3.3, 0.06, -11.25, -4.4);              // 右牆、前牆（門在右邊）
-kenney("desk", -10.5, -6.55, { h: DESK_H }); kenney("laptop", -10.7, -6.6, { h: 0.22, y: DESK_H, rot: Math.PI });
-kenney("lampSquareTable", -9.9, -6.55, { h: 0.4, y: DESK_H }); kenney("chairDesk", -10.5, -7.5, { h: 1.05, rot: Math.PI });
-kenney("loungeChairRelax", -12.0, -5.3, { h: 0.85, rot: 0.5 }); kenney("sideTable", -11.2, -5.1, { h: 0.45 });
-plant(-8.7, -8.4, 1.1); kenney("coatRackStanding", -12.4, -8.4, { h: 1.7 });
-painting(-10.5); wallClock(-9.2); plaque("CEO", -10.5);
-// 總經理室（Atlas）
-zone("atlas", AGENTS.atlas.color, -7.8, -3.2, B, -4.5, "總經理室");
-glassWall(0.06, 4.4, -3.0, -6.6); glassWall(2.9, 0.06, -6.35, -4.4);
-desk(-5.5, -6.6, true); chair(-5.5, -7.45, 0);
-const hubMat = std(0x5865f2, 0.3, 0.1, { emissive: 0x5865f2, emissiveIntensity: 0.35 });
-box(0.08, 1.2, 0.08, M.deskLeg, -3.8, 0.6, -8.3); box(0.9, 0.55, 0.06, hubMat, -3.8, 1.45, -8.3);
-label2d("Desktop", "room-tag hub-tag", -3.8, 1.95, -8.3);   // 手機寬度會貼到 Atlas 的名牌，所以小螢幕不顯示（CSS .hub-tag）
-kenney("bookcaseOpen", -7.45, -7.9, { h: 1.6, rot: Math.PI / 2 }); plant(-7.4, -5.0, 0.9);
-calendar(-6.4); poster("GO", "#4f5dff", -4.8, 1.8, 0.7, 0.9); plaque("總經理室", -5.5);
-
-// 知識庫：後牆一整排書櫃，Atlas 查筆記時走到這裡
-zone("library", "#16a36a", -2.6, 4.4, B, -5.0, "知識庫");
-for (const x of [-1.9, -0.7, 0.5, 1.7, 2.9]) kenney("bookcaseOpen", x, -8.55, { h: 2.0 });
-desk(0.5, -6.2); chair(0.5, -7.0, 0); kenney("books", 0.9, -6.2, { h: 0.12, y: DESK_H });
-kenney("loungeChairRelax", 3.4, -5.8, { h: 0.85, rot: -0.6 }); plaque("知識庫", 0.5);
-
-// 部門辦公桌群：一塊部門色地毯、兩張桌子、背後一片部門色矮隔板、部門牌（地毯上的名牌）
-function pod(name, title, color, cx, cz, dual = false) {
-  zone(name, color, cx - 2.1, cx + 2.1, cz - 1.9, cz + 1.4, title);
-  for (const dx of [-0.85, 0.85]) { desk(cx + dx, cz, dual); chair(cx + dx, cz - 0.8, 0); }
-  box(3.6, 1.05, 0.07, std(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.25), 0.7), cx, 0.53, cz - 1.45);
+// ---------- 房間：牆、地毯、家具全部照 PLAN（layout.mjs）排 ----------
+for (const [a, b, kind] of PLAN.walls) wallSeg(a, b, kind);
+const ROOM_TAG_AT = r => r.side === "N" ? [r.cx, r.z1 - 0.9] : r.side === "S" ? [r.cx, r.z1 - 0.6] : r.side === "E" ? [r.cx, r.z1 - 0.9] : [r.cx, r.z1 - 0.6];   // 北排標示在大廳那一側、南排在前緣：都離座位一排的名牌遠
+const PROPS = ["screen", "kanban", "swatch", "chart", "kanban", "diagram"];
+for (const r of PLAN.rooms) {
+  const tagAt = ROOM_TAG_AT(r);
+  if (r.kind !== "cafe" && r.kind !== "meet") slab(r.x0 + 0.05, r.z0 + 0.05, r.x1 - 0.05, r.z1 - 0.05, r.kind === "exec" || r.kind === "spare" && r.wall === "glass" ? K.floor2 : K.floor, 0.02, 0.04);
+  if (r.kind === "dept" || r.kind === "exec") {
+    zone(r.id, r.color, r.x0, r.x1, r.z0, r.z1, r.title + (r.kind === "dept" ? "" : ""), tagAt);
+    r.seats.forEach(([x, z]) => seat(x, z, r.color, r.kind === "exec" || r.seats.length <= 2, r.kind === "exec" ? "#6b4a33" : K.desk));
+    const back = r.side === "N" ? r.z0 + 0.2 : null, i = Number(r.id.replace(/\D/g, "")) || 0;
+    if (back !== null) board(r.cx - 0.6, 1.75, back, r.kind === "exec" ? 2.4 : 4.2, 1.3, 0, r.kind === "exec" ? "diagram" : PROPS[i % PROPS.length]);
+    if (r.side === "N") { roundT(r.cx - (r.kind === "exec" ? 1.2 : 2.6), r.z1 - 2.6, 3); bigPlant(r.x0 + 0.6, r.z0 + 0.7, 1.0); }
+    else { roundT(r.cx + (r.kind === "exec" ? 1.2 : 2.6), r.z1 - 2.4, 3); bigPlant(r.x0 + 0.6, r.z1 - 0.7, 1.0); kenney("bookcaseOpen", r.x1 - 0.4, r.z0 + 3.6, { h: 1.5, rot: -Math.PI / 2 }); }
+  } else if (r.kind === "spare") {   // 沒人用的房間不留空：休息室、遊戲間、專注區、專注室、電話亭
+    label2d(r.title, "room-tag", tagAt[0], 0.05, tagAt[1]);
+    const cz = (r.z0 + r.z1) / 2;
+    if (r.theme === "lounge") { sofaSet(r.cx - 2, cz, "#5f7a5a"); sofaSet(r.cx + 2.4, cz, "#c98d5b"); kenney("lampRoundFloor", r.x1 - 0.8, r.z0 + 0.8, { h: 1.7 }); bigPlant(r.x0 + 0.7, r.z0 + 0.7, 1.1); }
+    else if (r.theme === "games") { ["#4285f4", "#ea4335", "#fbbc04", "#34a853"].forEach((c, k) => bean(r.cx - 2 + (k % 2) * 1.3, cz - 0.6 + Math.floor(k / 2) * 1.3, c)); kenney("cabinetTelevision", r.cx + 2.5, cz, { h: 0.55, rot: -Math.PI / 2 }); kenney("televisionModern", r.cx + 2.6, cz, { h: 1.0, y: 0.55, rot: -Math.PI / 2 }); bigPlant(r.x1 - 0.7, r.z0 + 0.7, 1.0); }
+    else if (r.theme === "focus") { for (const dx of [-2.4, 0, 2.4]) { kenney("desk", r.cx + dx, cz + 0.4, { h: DESK_H, tint: K.desk }); kenney("lampSquareTable", r.cx + dx + 0.4, cz + 0.4, { h: 0.4, y: DESK_H }); kenney("chairDesk", r.cx + dx, cz - 0.35, { h: 0.95, rot: Math.PI, tint: "#9a8f84" }); } bigPlant(r.x0 + 0.7, r.z1 - 0.7, 1.0); }
+    else { kenney("loungeChairRelax", r.cx, cz, { h: 0.85, tint: "#c98d5b" }); kenney("lampRoundFloor", r.cx + 1.2, cz - 0.6, { h: 1.6 }); bigPlant(r.x1 - 0.6, r.z1 - 0.7, 0.9); }
+  } else if (r.kind === "lib") {   // 閱覽角：西側一整排書櫃（書架＝最近交件，點書櫃看清單）、沙發、立燈
+    zone("library", "#16a36a", r.x0, r.x1, r.z0, r.z1, r.title, tagAt);
+    for (const z of [9.6, 11.0, 12.4, 13.8, 15.2]) kenney("bookcaseOpen", r.x0 + 0.4, z, { h: 2.0, rot: Math.PI / 2 });
+    sofaSet(r.cx + 1.4, 12.6, "#5f7a5a"); kenney("lampRoundFloor", r.x1 - 0.6, r.z1 - 0.8, { h: 1.7 });
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.2, 7.0), new THREE.MeshBasicMaterial({ visible: false }));   // 點書櫃用的範圍（看不到）
+    hit.position.set(r.x0 + 0.45, 1.1, 12.4); hit.userData.shelf = true; scene.add(hit); SHELF_HIT.push(hit);
+  } else if (r.kind === "cafe") {   // 茶水間：北牆吧台、咖啡機、冰箱；中間桌球桌、撞球桌
+    zone("cafe", "#c96442", r.x0, r.x1, r.z0, r.z1, null);
+    label2d(r.title, "room-tag", r.x0 + 1.6, 0.05, r.z1 - 0.9);
+    for (let i = 0; i < 4; i++) kenney("kitchenCabinet", -21.2 + i * 0.95, -7.55, { h: 0.95 });
+    kenney("kitchenCoffeeMachine", -21.2, -7.6, { h: 0.4, y: 0.95 }); kenney("kitchenMicrowave", -19.3, -7.6, { h: 0.35, y: 0.95 });
+    kenney("kitchenFridgeLarge", -16.9, -7.4, { h: 2.0 }); for (let i = 0; i < 3; i++) kenney("stoolBar", -20.8 + i * 0.9, -6.7, { h: 0.75 });
+    bigPlant(-21.3, 7.2, 1.1); bigPlant(-14.7, -7.2, 0.9);
+  } else if (r.kind === "meet") {   // 8 人會議室：先只放家具（木圓桌、椅子、後牆大螢幕、喇叭、邊桌、植栽），會議功能另外規劃
+    zone("meet", "#2f80ed", r.x0, r.x1, r.z0, r.z1, null);
+    label2d(r.title, "room-tag", r.cx + 1.2, 0.05, r.z1 + 0.5);
+    cyl(1.3, 1.3, 0.06, mat("#8a5a3b", 0.6), r.cx, 0.75, 0, 40); cyl(0.12, 0.12, 0.72, mat("#3a2c24"), r.cx, 0.36, 0, 12);
+    for (let i = 0; i < 8; i++) { if (i === 0 || i === 6) continue; const a = i / 8 * Math.PI * 2; kenney("chairCushion", r.cx + Math.sin(a) * 1.85, Math.cos(a) * 1.85, { h: 0.9, rot: a + Math.PI, tint: K.chair }); }   // 南、西兩張留給站著開會的人（SPOT meeting／meeting2）
+    board(r.x1 - 0.2, 1.6, 0, 4.4, 1.4, -Math.PI / 2, "screen"); kenney("speaker", r.x1 - 0.6, r.z0 + 0.6, { h: 0.9 }); kenney("sideTable", r.x1 - 0.6, r.z1 - 0.7, { h: 0.6 }); bigPlant(r.x0 + 0.6, r.z0 + 0.6, 0.9);
+  }
 }
-if (officeId) {   // 獨立辦公室：玻璃牆（門在北牆東段）、桌子、椅子、白板上的架構圖
-  const { x0, x1, z0, z1, seat: [sx, sz] } = ROOM, a = AGENTS[officeId];
-  zone(officeId, ROOM.color, x0, x1, z0, z1, a.role);
-  glassWall(x1 - x0 - 0.8, 0.06, (x0 + x1 - 0.8) / 2, z0); glassWall(x1 - x0, 0.06, (x0 + x1) / 2, z1);
-  glassWall(0.06, z1 - z0, x0, (z0 + z1) / 2); glassWall(0.06, z1 - z0, x1, (z0 + z1) / 2);
-  desk(sx, sz + 0.8, true); chair(sx, sz, 0); plant(x1 - 0.35, z1 - 0.35, 0.7);
-}
-PODS.forEach(([cx, cz], i) => pod(seats[i]?.zone || "pod" + i, seats[i]?.title || "", seats[i]?.color || "#9a8f84", cx, cz, i === 0));
-// 各部門的專屬道具
-whiteboard(-1.6, 1.6, -12.98, Math.PI / 2);                                              // 開發部：左牆白板
-box(0.7, 2.0, 0.6, std(0x22252c, 0.4, 0.4), -8.0, 1.0, -2.4);                            // 開發部：伺服器機櫃
-for (let i = 0; i < 6; i++) box(0.45, 0.03, 0.02, std(0x111111, 0.3, 0, { emissive: i % 2 ? 0x34d399 : 0x60a5fa, emissiveIntensity: 1.6 }), -8.0, 0.4 + i * 0.28, -2.09);
-standBoard((c, W, H) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#8b6a4e", 12);   // 產品部：看板
-  const cw = (W - 40) / 3; c.font = `700 30px ${FONT}`; c.fillStyle = "#3b3530";
-  ["待辦", "進行中", "完成"].forEach((t, i) => c.fillText(t, 30 + i * cw, 52));
-  const colors = ["#ffe066", "#ffadad", "#a0e7a0", "#9bd0ff", "#ffc078"];
-  [[4, 0], [3, 1], [5, 2]].forEach(([n, col]) => { for (let k = 0; k < n; k++) sticky(c, 30 + col * cw + (k % 2) * 92, 84 + Math.floor(k / 2) * 92, 80, colors[(k + col * 2) % 5]); });
-}, 2.2, 1.1, -5.8, -3.75);
-standBoard((c, W, H) => { c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); frame(c, W, H, "#2b2622", 10);   // 色票
-  ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51", "#8ab17d"].forEach((col, i) => { c.fillStyle = col; c.fillRect(30 + (i % 3) * ((W - 60) / 3), 40 + Math.floor(i / 3) * (H / 2 - 30), (W - 60) / 3 - 14, H / 2 - 60); });
-}, 1.2, 0.85, -2.1, -3.75);
-standBoard((c, W, H) => { c.fillStyle = "#c69c6d"; c.fillRect(0, 0, W, H); frame(c, W, H, "#7a5a3c", 14);   // 靈感板
-  const cols = ["#f8f4ec", "#bde0fe", "#ffd6a5", "#caffbf", "#ffc6ff"];
-  for (let k = 0; k < 6; k++) { const px = 30 + (k * 97) % (W - 140), py = 30 + (k * 61) % (H - 130); c.save(); c.translate(px + 50, py + 40); c.rotate((k % 3 - 1) * 0.08); c.fillStyle = cols[k % 5]; c.fillRect(-50, -40, 100, 80); c.fillStyle = "#d1402c"; c.beginPath(); c.arc(0, -34, 6, 0, Math.PI * 2); c.fill(); c.restore(); }
-}, 1.2, 0.85, -0.5, -3.75);
-kenney("televisionModern", -12.75, 3.6, { h: 1.0, rot: Math.PI / 2 }); poster("SHIP IT", "#c96442", -12.98, 1.8, 0.9, 1.15, 5.8, Math.PI / 2);
-for (let i = 0; i < 3; i++) kenney("kitchenCabinet", -6.9 + i * 0.85, 1.75, { h: 0.95 });   // 行政部：文件櫃
-box(0.6, 0.45, 0.5, std(0xe8e6e1, 0.5), -3.9, 0.5, 2.6);                                     // 行政部：印表機
-box(0.7, 0.9, 0.6, std(0x5b6168, 0.35, 0.6), 1.1, 0.45, 2.4); cyl(0.12, 0.12, 0.05, std(0xc9a24c, 0.3, 0.8), 1.1, 0.55, 2.71).rotation.x = Math.PI / 2;   // 保險箱
-// 前方：小會議桌與植物
-cyl(0.9, 0.9, 0.06, M.desk, -5.8, 0.74, 7.2, 40); cyl(0.1, 0.18, 0.72, M.deskLeg, -5.8, 0.36, 7.2);
-for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; kenney("chairModernCushion", -5.8 + Math.sin(a) * 1.35, 7.2 + Math.cos(a) * 1.35, { h: 0.85, rot: a + Math.PI }); }
-plant(-12.5, 8.4, 1.2); plant(-1.0, 8.4, 1.0); plant(3.8, 0.8, 1.0); plant(-12.5, -3.6, 0.9);
-
-// 休息區（Google 風）：撞球桌、桌球桌、懶骨頭、茶水間、四色牆
-zone("lounge", "#c96442", 5.0, 12.8, B, 8.8, "休息區");
-const G = [0x4285f4, 0xea4335, 0xfbbc04, 0x34a853];
-for (let i = 0; i < 4; i++) box(1.35, 2.6, 0.06, std(G[i], 0.6), 6.0 + i * 1.4, 1.5, -8.96);
-// 撞球桌
-const PT = { x: 8.6, z: 1.0 };
+// 遊戲：桌球桌、撞球桌（在茶水間）
+const PT = { x: -18.6, z: 3.5 };
 box(2.7, 0.2, 1.55, std(0x6b4226, 0.45), PT.x, 0.72, PT.z);
 box(2.5, 0.04, 1.35, std(0x1f7a4a, 0.95), PT.x, 0.83, PT.z);
 for (const [dx, dz] of [[-1.2, -0.65], [1.2, -0.65], [-1.2, 0.65], [1.2, 0.65]]) box(0.16, 0.62, 0.16, std(0x4a2e1b, 0.5), PT.x + dx, 0.31, PT.z + dz);
 const ballC = [0xffffff, 0xf2c14e, 0x2f5bd3, 0xd1402c, 0x6b3fa0, 0xf08a24, 0x1f7a4a, 0x111111];
 const poolBalls = ballC.map((c, i) => {
   const b = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), std(c, 0.2));
-  b.position.set(i ? PT.x + 0.5 + (i % 3) * 0.12 : PT.x - 0.6, 0.905, PT.z + (i ? (i % 4 - 1.5) * 0.12 : 0));
+  b.position.set(i ? PT.x - 0.5 - (i % 3) * 0.12 : PT.x + 0.6, 0.905, PT.z + (i ? (i % 4 - 1.5) * 0.12 : 0));
   b.castShadow = true; scene.add(b);
   return { m: b, vx: 0, vz: 0, home: b.position.clone() };
 });
-const cue = box(1.5, 0.03, 0.03, std(0xd9b38c, 0.5), PT.x - 0.9, 0.9, PT.z + 0.75); cue.rotation.y = 0.15;
-// 桌球桌
-const TT = { x: 8.6, z: -4.4 };
+const cue = box(1.5, 0.03, 0.03, std(0xd9b38c, 0.5), PT.x + 0.9, 0.9, PT.z + 0.75); cue.rotation.y = -0.15;
+const TT = { x: -18.6, z: -2.5 };
 box(2.6, 0.05, 1.45, std(0x2a5bd7, 0.5), TT.x, 0.76, TT.z);
 box(2.6, 0.006, 0.03, M.white, TT.x, 0.79, TT.z); box(0.04, 0.16, 1.55, M.white, TT.x, 0.86, TT.z);
 for (const dx of [-1.1, 1.1]) for (const dz of [-0.6, 0.6]) box(0.06, 0.74, 0.06, M.deskLeg, TT.x + dx, 0.37, TT.z + dz);
-// 茶水間
-for (let i = 0; i < 4; i++) kenney("kitchenCabinet", 6.3 + i * 0.95, -8.55, { h: 0.95 });
-kenney("kitchenCoffeeMachine", 6.4, -8.6, { h: 0.4, y: 0.95 }); kenney("kitchenMicrowave", 8.2, -8.6, { h: 0.35, y: 0.95 }); kenney("toaster", 9.1, -8.6, { h: 0.22, y: 0.95 });
-kenney("kitchenFridgeLarge", 12.2, -8.4, { h: 2.0 });
-for (let i = 0; i < 3; i++) kenney("stoolBar", 6.8 + i * 0.9, -7.6, { h: 0.75 });
-// 懶骨頭、沙發、電視
-G.forEach((c, i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), std(c, 0.85)); b.scale.set(1, 0.62, 1); b.position.set(7.4 + (i % 2) * 1.3, 0.3, 5.4 + Math.floor(i / 2) * 1.2); b.castShadow = b.receiveShadow = true; scene.add(b); });
-kenney("loungeSofa", 12.1, 6.0, { h: 0.8, rot: -Math.PI / 2 }); kenney("tableCoffee", 10.9, 6.0, { h: 0.35, rot: Math.PI / 2 });
-kenney("rugRound", 10.4, 6.0, { h: 0.02 }); kenney("televisionModern", 12.5, 2.8, { h: 1.1, rot: -Math.PI / 2 });
-plant(12.4, -6.6, 1.3); plant(5.4, -6.4, 1.0); plant(5.4, 8.4, 1.2); plant(12.4, 8.4, 0.9);
 
+// 中央主管亭：圓形玻璃環（門在南偏東）、老闆桌、Atlas 三螢幕、兩面書牆、小圓桌
+{
+  const PRr = PAV.r, ring = cyl(PRr + 2.0, PRr + 2.0, 0.02, mat("#dcc6a4", 0.9), 0, 0.012, 0, 72); ring.castShadow = false;
+  cyl(PRr, PRr, 0.06, mat(K.floor2, 0.7), 0, 0.03, 0, 64).castShadow = false;
+  zone("pav", AGENTS.atlas.color, -3.6, 3.6, -3.6, 3.6, null);
+  const N = 20;
+  for (let i = 0; i < N; i++) {
+    const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, am = (a0 + a1) / 2, deg = am * 180 / Math.PI;
+    if (deg > PAV.gap[0] && deg < PAV.gap[1]) continue;   // 門口
+    const L = 2 * PRr * Math.sin(Math.PI / N), x = Math.cos(am) * PRr, z = Math.sin(am) * PRr;
+    const g = box(L, 2.6, 0.04, GLASS, x, 1.35, z); g.rotation.y = -am + Math.PI / 2; g.castShadow = false;
+    box(L, 0.05, 0.06, mat(K.trim, 0.6), x, 2.65, z).rotation.y = -am + Math.PI / 2; box(L, 0.08, 0.08, mat(K.trim, 0.6), x, 0.04, z).rotation.y = -am + Math.PI / 2;
+    box(0.06, 2.7, 0.06, mat(K.trim, 0.6), Math.cos(a0) * PRr, 1.35, Math.sin(a0) * PRr);
+  }
+  bookwall(-2.3, -4.05, 2.8, 2.2, 0.3); bookwall(2.3, -4.05, 2.8, 2.2, -0.3);
+  const [ox, oz] = PAV.owner, [ax, az] = PAV.atlas;
+  kenney("desk", ox, oz + 0.8, { h: 0.78, tint: "#6b4a33" }); kenney("laptop", ox, oz + 0.9, { h: 0.22, y: 0.78, rot: Math.PI }); kenney("chairDesk", ox, oz, { h: 1.05, rot: Math.PI, tint: "#3a3d44" });
+  seat(ax, az, "#24305e", true);
+  roundT(-2.6, 1.9, 3); kenney("loungeChairRelax", 3.0, 2.3, { h: 0.85, rot: -Math.PI * 0.75, tint: "#e6dccb" }); bigPlant(0, -4.35, 1.0);
+  label2d("主管亭", "room-tag", -3.6, 0.05, 5.9);
+}
+// Atlas 桌邊的「Desktop」看板：收到訊息時會亮
+const hubMat = std(0x5865f2, 0.3, 0.1, { emissive: 0x5865f2, emissiveIntensity: 0.35 });
+box(0.06, 1.2, 0.06, M.deskLeg, 3.7, 0.6, -3.2); box(0.8, 0.5, 0.06, hubMat, 3.7, 1.45, -3.2);
+// 大廳：白板、兩組沙發、植栽、立燈（都靠外側，中間留寬）
+standBoard((c, W, H) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#8b6a4e", 12); const cw = (W - 40) / 3; c.font = `700 30px ${FONT}`; c.fillStyle = "#3b3530";
+  ["待辦", "進行中", "完成"].forEach((t, i) => c.fillText(t, 30 + i * cw, 52)); const colors = ["#ffe066", "#ffadad", "#a0e7a0", "#9bd0ff", "#ffc078"];
+  [[4, 0], [3, 1], [5, 2]].forEach(([n, col]) => { for (let k = 0; k < n; k++) sticky(c, 30 + col * cw + (k % 2) * 92, 84 + Math.floor(k / 2) * 92, 80, colors[(k + col * 2) % 5]); }); }, 2.2, 1.1, -8.6, -5.6);
+sofaSet(-9.4, 4.3, "#c98d5b"); kenney("loungeSofa", 10.2, -6.6, { h: 0.85, tint: "#5f7a5a" }); kenney("tableCoffee", 10.2, -5.5, { h: 0.4 });
+for (const [x, z] of [[-12.8, -6.6], [-12.8, 6.6], [8.6, 7.0], [-5.4, 7.0], [13.6, 6.6]]) bigPlant(x, z, 1.2);
+for (const [x, z] of [[-6, -7], [6, -7]]) kenney("lampRoundFloor", x, z, { h: 1.7 });
 
 
 /* ---------- 人物 ---------- */
@@ -660,9 +695,9 @@ function makeAgent(id, gltf, headGltf) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.visible = !a.boss; root.add(ring);
   const arc = new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0, depthWrite: false }));
   arc.rotation.x = -Math.PI / 2; arc.position.y = 0.025; root.add(arc);
-  const tagEl = document.createElement("div"); tagEl.className = a.lift ? "tag lift" : "tag"; tagEl.dataset.id = id; tagEl.style.setProperty("--c", a.color);
-  tagEl.innerHTML = `${id === "atlas" ? '<div class="wait" hidden></div>' : ""}<div class="bubble"></div><div class="name">${a.name}<span class="title">${a.title}</span></div>`;
-  const tag = new CSS2DObject(tagEl); tag.center.set(0.5, 1); tag.position.y = CHAR_H + 0.3; root.add(tag);
+  const tagEl = document.createElement("div"); tagEl.className = "tag"; tagEl.dataset.id = id; tagEl.style.setProperty("--c", a.color);
+  tagEl.innerHTML = `${id === "atlas" ? '<div class="wait" hidden></div>' : ""}<div class="bubble"></div>${a.type ? '<div class="st" hidden></div>' : ""}<div class="name">${a.name}<span class="title">${a.title}</span></div>`;
+  const tag = new CSS2DObject(tagEl); tag.center.set(0.5, 1); tag.position.y = CHAR_H + 0.3 + (a.lift || 0); root.add(tag);
   root.position.set(a.home[0], 0, a.home[1]);
   root.userData.officeId = id;   // 點人物時從被點到的網格往上找到是誰
   scene.add(root);
@@ -674,7 +709,7 @@ function makeAgent(id, gltf, headGltf) {
     actions[k] = mixer.clipAction(clip);
     if (["talk", "wave", "thumbs", "yes"].includes(k) && k !== "talk") { actions[k].setLoop(THREE.LoopOnce); actions[k].clampWhenFinished = true; }
   }
-  const s = { id, root, obj, ring, arc, mixer, actions, cur: null, bubble: tagEl.querySelector(".bubble"), s: "idle", task: "—", moving: false, target: null, emoting: false };
+  const s = { id, root, obj, ring, arc, tag, tagEl, nameEl: tagEl.querySelector(".name"), st: tagEl.querySelector(".st"), mixer, actions, cur: null, bubble: tagEl.querySelector(".bubble"), s: "idle", task: "—", moving: false, target: null, emoting: false };
   mixer.addEventListener("finished", () => { if (s.emoting) { s.emoting = false; play(s, s.moving ? "walk" : "idle"); } });
   state[id] = s;
   play(s, "idle", 0);
@@ -806,6 +841,7 @@ function resize() {
   const h = Math.max(320, Math.min(Math.round(w * 0.56), innerHeight - 230));
   renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
   const a = w / h;
+  VIEW_H = Math.max(37, 60 / a);   // 窄螢幕：整層樓的寬度（等角投影約 55m）要塞得進來
   Object.assign(camera, { left: -VIEW_H * a / 2, right: VIEW_H * a / 2, top: VIEW_H / 2, bottom: -VIEW_H / 2 });
   camera.updateProjectionMatrix();
 }
@@ -820,9 +856,10 @@ function tick() {
     s.mixer.update(dt);
     if (!s.moving && !s.emoting) { const want = (REST[s.id] ?? deskRest)(s); if (s.cur !== want) play(s, want); }
     s.obj.position.y += ((SITTING.has(s.cur) ? SEAT_Y : 0) - s.obj.position.y) * Math.min(1, dt * 8);
-    if (s.moving && s.target) {
-      const p = s.root.position, dx = s.target.x - p.x, dz = s.target.z - p.z, dist = Math.hypot(dx, dz), step = 1.6 * dt;
-      if (dist <= step) { p.x = s.target.x; p.z = s.target.z; s.moving = false; play(s, "idle"); }
+    if (s.moving && s.target) {   // 照 route() 的中途點走（門口、桌子後面、繞過主管亭）
+      const wp = s.wp && s.wp[0], tx = wp ? wp[0] : s.target.x, tz = wp ? wp[1] : s.target.z;
+      const p = s.root.position, dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz), step = 2.2 * dt;
+      if (dist <= step) { p.x = tx; p.z = tz; if (wp) s.wp.shift(); else { s.moving = false; play(s, "idle"); } }
       else { p.x += dx / dist * step; p.z += dz / dist * step; turn(s.root, Math.atan2(dx, dz), dt); }
     } else if (s.target) turn(s.root, s.target.ry, dt);
     const col = s.s === "thinking" || s.s === "working" ? AGENTS[s.id].color : STATUS_COLOR[s.s];
@@ -844,6 +881,7 @@ function tick() {
   controls.update();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
+  declutter();
   requestAnimationFrame(tick);
 }
 function turn(obj, target, dt) {
@@ -855,7 +893,7 @@ let hubPing = 0;
 
 /* ---------- 介面 ---------- */
 const now = () => new Date().toLocaleTimeString("zh-TW", { hour12: false });
-function status(id, s, task) { state[id].s = s; if (task !== undefined) state[id].task = task; renderTeam(); if (id === cardId) renderCard(); }
+function status(id, s, task) { state[id].s = s; if (task !== undefined) state[id].task = task; renderTeam(); renderRail(); if (state[id].st) renderOffice(); else if (id === cardId) renderCard(); }
 function say(id, text, tool) {
   const b = state[id].bubble;
   b.innerHTML = (tool ? `<span class="tool">${tool}</span>` : "") + text;
@@ -863,7 +901,7 @@ function say(id, text, tool) {
   stats.thoughts.unshift({ id, text, tool, t: now() }); renderThoughts();
 }
 const hush = id => state[id].bubble.classList.remove("show");
-const room = (name, on) => { if (zones[name]) zones[name].target = on ? 0.32 : 0; };
+const room = (name, on) => { const z = zones[name] ? name : AGENTS[name]?.zone; if (zones[z]) zones[z].target = on ? 0.32 : 0; };   // 可以給區域名或人（人 → 他的房間）
 function toast(t, s) {
   const el = document.getElementById("toast");
   document.getElementById("toastT").textContent = t; document.getElementById("toastS").textContent = s;
@@ -926,6 +964,7 @@ function moveTo(id, where) {
   const [x, z, ry] = where === "home" ? [...AGENTS[id].home, 0] : SPOT[where];
   if (s.target && s.target.x === x && s.target.z === z) return;
   s.target = { x, z, ry }; s.moving = true; s.emoting = false; play(s, "walk");
+  s.wp = route(PLAN, [s.root.position.x, s.root.position.z], [x, z]).slice(0, -1);
 }
 async function go(id, where, rid) {
   moveTo(id, where);
@@ -937,7 +976,7 @@ function reset() {
   stats = { tasks: 0, tools: 0, dispatch: 0, vault: 0, byAgent: {}, thoughts: [] };
   for (const id of Object.keys(state)) {
     const a = AGENTS[id], s = state[id];
-    s.root.position.set(a.home[0], 0, a.home[1]); s.root.rotation.y = 0;
+    s.root.position.set(a.home[0], 0, a.home[1]); s.root.rotation.y = a.home[2] ?? 0; s.wp = null;
     s.moving = false; s.target = null; s.emoting = false; s.cur = null; play(s, "idle", 0.2);
     hush(id); s.s = "idle"; s.task = "—";
   }
@@ -1088,9 +1127,10 @@ function setMode(two) {
   sun.castShadow = !two;
   renderer.toneMapping = two ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   // 2D：頂面最亮、左側面次之、右側面最暗，像等角插畫
-  hemi.color.set(two ? 0xffffff : 0xfff1dd); hemi.groundColor.set(two ? 0x9c8f7c : 0x5a4636); hemi.intensity = two ? 1.25 : 1.1;
-  sun.color.set(two ? 0xffffff : 0xffe2bd); sun.intensity = two ? 1.5 : 2.2;
-  sun.position.copy(two ? TARGET0.clone().add(new THREE.Vector3(-6, 16, 14)) : new THREE.Vector3(14, 18, 6));
+  hemi.color.set(two ? 0xffffff : 0xfff6ea); hemi.groundColor.set(two ? 0x9c8f7c : 0xc9b9a6); hemi.intensity = two ? 1.25 : DUSK ? 0.45 : 0.9;
+  sun.color.set(two ? 0xffffff : DUSK ? 0xff9a5a : 0xfff1dc); sun.intensity = two ? 1.5 : DUSK ? 1.2 : 2.2;   // 黃昏：低角度的暖色夕陽
+  sun.position.copy(two ? TARGET0.clone().add(new THREE.Vector3(-6, 16, 14)) : DUSK ? new THREE.Vector3(-26, 9, 6) : new THREE.Vector3(-14, 26, 12));
+  scene.environmentIntensity = DUSK && !two ? 0.25 : 0.45;
   scene.background = two ? STAGE2D : STAGE3D;
   document.querySelector(".stage").style.background = two ? "#f4efe6" : "";
   controls.enableRotate = !two;
@@ -1109,6 +1149,7 @@ document.getElementById("titles").onclick = () => setTitles(!document.body.class
 try { setTitles(localStorage.getItem("office.titles") === "1"); } catch { setTitles(false); }
 document.getElementById("cam").onclick = () => setMode(mode2d);
 try { if (localStorage.getItem("jo-mode") === "2d") setMode(true); } catch {}
+if (!mode2d) setMode(false);   // 套用白天／黃昏的光線
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
   document.querySelectorAll(".view-tab").forEach(v => v.classList.toggle("on", v.id === "v-" + t.dataset.v));
@@ -1127,7 +1168,7 @@ let idleTimer, lastActive = 0, nextWander = 0;
 // 有獨立辦公室的人（老闆、Atlas、team.json 標 office 的那個人）閒著時，平均每 OFFICE_OUT_MS 才走出辦公室一次（實際 ±25%；閒晃、打桌球都算）。
 // 想讓他們更常／更少出來，就改這個數字；開放區同事不受影響。
 const OFFICE_OUT_MS = 4 * 60 * 1000;
-const OFFICE = new Set(["owner", "atlas", ...(officeId ? [officeId] : [])]);   // team.json 標 "office": true 的那個人也有獨立辦公室
+const OFFICE = new Set(["owner", "atlas", ...officeIds]);   // team.json 標 "office": true 的人（最多 3 個）坐主管室
 const officeNext = {};
 // 現在可以走出辦公室嗎（開放區的人永遠可以）；第一次出門排在 25%～100% 的間隔之後，不會一打開頁面就全跑出來
 const mayLeave = id => !OFFICE.has(id) || Date.now() >= (officeNext[id] ??= Date.now() + OFFICE_OUT_MS * (0.25 + Math.random() * 0.75));
@@ -1148,7 +1189,7 @@ setInterval(() => {
   if (Math.random() < 0.3) setTimeout(() => emote("atlas", Math.random() < 0.5 ? "yes" : "wave"), 7000);
 }, 1000);
 // 部門同事閒著時也會起身走走（白板、書櫃、茶水間…），晃一陣子再回座位；被派工時 startWork 會叫他們回座位
-const STAFF_WANDER = ["whiteboard", "kanban", "designboard", "server", "shelf", "lib1", "lib2", "lib3", "meeting", "kitchen", "beanbag", "mktDesk"];
+const STAFF_WANDER = WANDER_SPOTS;   // layout.mjs：大廳、茶水間、閱覽角、會議室
 const staffNext = {};
 const spotKey = (x, z) => `${x},${z}`;
 setInterval(() => {
@@ -1157,7 +1198,7 @@ setInterval(() => {
   const taken = new Set(Object.values(state).filter(s => s.target).map(s => spotKey(s.target.x, s.target.z)));   // 不要兩個人擠同一點
   for (const id of staff) {
     const s = state[id];
-    if (!s || s.moving || s.chat || !["idle", "done"].includes(s.s)) continue;
+    if (!s || s.moving || s.chat || !["idle", "done"].includes(s.s) || hasWork(id)) continue;   // 有工作的人不閒逛
     if (t < (staffNext[id] ??= t + 4000 + Math.random() * 20000)) continue;
     const free = STAFF_WANDER.filter(k => !taken.has(spotKey(SPOT[k][0], SPOT[k][1])));
     const home = atSpot(s, ...AGENTS[id].home);
@@ -1170,12 +1211,7 @@ setInterval(() => {
 }, 1000);
 
 // 閒著的同事會湊在一起聊天：兩人走到聊天點、面對面輪流講話，講完各自晃回去；一有派工就散會
-const CHAT_SPOTS = [
-  [[6.9, -6.6], [8.1, -6.6]],     // 茶水間
-  [[-6.4, 0.75], [-5.2, 0.75]],   // 部門之間的走道
-  [[1.0, -4.6], [2.2, -4.6]],     // 書櫃前
-  [[6.0, 4.6], [7.2, 4.6]],       // 休息區
-];
+const CHAT_SPOTS = LAYOUT_CHAT_SPOTS;   // layout.mjs：茶水間、大廳沙發、閱覽角
 const CHATS = [
   ["午餐吃什麼？", "巷口那家便當，走吧"],
   ["你那個 bug 修好了嗎？", "修好了，在等 review", "那我等等幫你看"],
@@ -1189,7 +1225,7 @@ const CHATS = [
   ["好想下班", "才下午三點耶"],
 ];
 const chatLine = (id, text) => { const b = state[id].bubble; b.textContent = text; b.classList.add("show"); state[id].talkUntil = Date.now() + 2400; };
-const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s) && mayLeave(id); };
+const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s) && mayLeave(id) && !hasWork(id); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let chatting = false;
 async function smallTalk() {
@@ -1214,7 +1250,7 @@ async function smallTalk() {
 }
 setInterval(() => { if (!DEMO && !paused && !chatting && Math.random() < 0.3) smallTalk(); }, 6000);
 
-Object.assign(window.office, { moveTo, state, smallTalk, onLive, AGENTS, setWait });   // 方便在 console 測試
+Object.assign(window.office, { moveTo, state, smallTalk, onLive, AGENTS, setWait, PLAN, route, info: () => INFO });   // 方便在 console 測試
 
 // 卡住泡泡：Atlas 在等權限（"perm"）或等老闆回覆（"owner"）；null 就收起來
 function setWait(v) {
@@ -1251,7 +1287,7 @@ function startWork(who, desc, ts, fx) {
 const $ = id => document.getElementById(id);
 function openCard(id) {
   if (!AGENTS[id] || !state[id]) return;
-  cardId = id; cardCtx = undefined; $("person").hidden = false; renderCard();
+  cardId = id; cardCtx = undefined; moodOpen = false; document.getElementById("shelf").hidden = true; $("person").hidden = false; renderCard();
   if (AGENTS[id].type && !DEMO) fetch("/ctx").then(r => r.json()).then(c => { if (cardId === id) { cardCtx = c[AGENTS[id].type] ?? null; renderCard(); } }).catch(() => {});
 }
 function closeCard() { cardId = null; $("person").hidden = true; }
@@ -1264,6 +1300,14 @@ function renderCard() {
   const parts = [];
   if (a.does) parts.push(`<div><h4>負責</h4>${esc(a.does)}</div>`);
   parts.push(`<div><h4>現在</h4>${esc(s.task && s.task !== "—" ? s.task : "沒有進行中的工作")}</div>`);
+  const info = a.type && INFO.people[id];
+  if (info) {   // 工作狀態（mood.mjs，近 7 天）＋合作次數；點心情列出算出它的事件
+    const m = info.mood;
+    parts.push(`<div class="mood"><h4>工作狀態 · 近 7 天</h4><button type="button" class="btn moodbtn" aria-expanded="${moodOpen}" title="點一下看是哪些事件算出來的">${m.icon} ${esc(m.label)}</button>${moodOpen ? `<ul>${m.reasons.map(r => `<li>${esc(r.date)} · ${esc(r.text)}${r.ref && r.ref !== "-" ? ` <span class="k">${esc(r.ref)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>`);
+    const c = info.collab;
+    parts.push(`<div class="collab"><h4>合作 · 近 30 天</h4>這個月合作 ${c.month} 次（派工 ${c.tasks}、直接對話 ${c.direct}）${c.peers.length ? "<br>" + c.peers.slice(0, 3).map(p => `跟 ${esc(whoName(p.id))} 合作 ${p.n} 次`).join("、") : ""}</div>`);
+    if (!DEMO && !info.session) parts.push(`<div><h4>上班</h4>還沒有 session。按需上班：在 Desktop 側欄開他的 session 就會上班。</div>`);
+  }
   if (a.type && cardCtx !== undefined) {   // 部門 session 的 context（server 的 /ctx）
     const k = cardCtx, c = k == null ? "" : k < 200 ? "#2fa84f" : k < 350 ? "#e0a800" : "#d64545";
     parts.push(`<div class="ctx"><h4>Context · ${k == null ? "沒有 session" : k + "K"}</h4>${k == null ? "" : `<div class="ctxbar" title="<200K 綠、200–350K 黃、≥350K 紅"><i style="width:${Math.min(100, k / 5)}%;background:${c}"></i></div>`}</div>`);
@@ -1275,6 +1319,8 @@ function renderCard() {
   $("pBody").innerHTML = parts.join("");
 }
 $("pClose").onclick = closeCard;
+let moodOpen = false;
+$("pBody").addEventListener("click", e => { if (e.target.closest(".moodbtn")) { moodOpen = !moodOpen; renderCard(); } });
 addEventListener("keydown", e => { if (e.key === "Escape" && cardId) closeCard(); });
 // 點名牌或點人物都會開資訊卡；拖曳旋轉視角不算點
 labelRenderer.domElement.addEventListener("click", e => { const t = e.target.closest(".name") && e.target.closest(".tag"); if (t) openCard(t.dataset.id); });
@@ -1293,7 +1339,8 @@ renderer.domElement.addEventListener("pointerup", e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   downAt = null;
   const id = agentAt(e);
-  if (id) openCard(id);
+  if (id) return openCard(id);
+  if (ray.intersectObjects(SHELF_HIT, false).length) openShelf();   // 點閱覽角的書櫃：書架
 });
 // 滑過人物：游標變手指，提示可以點
 let hoverId = null, lastMove = 0;
@@ -1379,6 +1426,121 @@ function live() {
   es.onerror = () => status("atlas", "offline", "連不到辦公室 server");
 }
 
+// ---------- 真資料：頭上泡泡、書架、工作狀態、合作次數（server 的 /api/office，算法在 work.mjs／mood.mjs） ----------
+// ?demo 用下面這組示範資料（頁面標題寫「示範（模擬資料）」）；正式模式全部來自帳本、交件、corrections，沒有的就不顯示
+const DEMO_INFO = (() => {
+  const day = n => new Date(Date.now() - n * 864e5).toISOString(), R = (n, text, ref = "示範") => ({ date: day(n).slice(0, 10), text, ref });
+  const P = (bubble, open, mood, collab, session = true) => ({ session, onDuty: session, open, bubble, mood, collab });
+  const M = (key, icon, label, ...reasons) => ({ key, icon, label, reasons });
+  return { people: {
+    dev: P({ kind: "work", text: "T3 首頁表單" }, 1, M("smooth", "😊", "順", R(1, "一次就過：登入頁"), R(3, "一次就過：API 文件")), { month: 9, tasks: 6, direct: 3, peers: [{ id: "qa", n: 4 }, { id: "product", n: 2 }] }),
+    qa: P({ kind: "wait", text: "等 Atlas 驗收 T5" }, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 5, tasks: 5, direct: 0, peers: [{ id: "dev", n: 4 }] }),
+    product: P({ kind: "blocked", text: "卡住 T2：等你決定定價" }, 1, M("stuck", "😣", "卡", R(1, "卡住（blocked）：定價頁（等你決定定價）"), R(4, "被糾正：規格少了驗收標準")), { month: 7, tasks: 5, direct: 2, peers: [{ id: "dev", n: 2 }, { id: "design", n: 2 }] }),
+    design: P({ kind: "work", text: "T4 首頁視覺" }, 3, M("tired", "🥱", "累", R(0, "手上 3 件沒交：T4、T6、T7")), { month: 6, tasks: 6, direct: 0, peers: [{ id: "product", n: 2 }] }),
+    mkt: P(null, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 2, tasks: 2, direct: 0, peers: [] }, false),
+    admin: P(null, 0, M("smooth", "😊", "順", R(2, "一次就過：下週行程")), { month: 4, tasks: 3, direct: 1, peers: [] }),
+    cto: P({ kind: "work", text: "ADR-002 資料庫選型" }, 1, M("star", "⭐", "被稱讚", R(2, "老闆打了 5 分：架構講得很清楚")), { month: 8, tasks: 4, direct: 4, peers: [{ id: "dev", n: 3 }] }),
+  }, shelf: [
+    { name: "adr-002-database.md", run_id: "demo-run-2", task_id: "T8", who: "cto", date: day(0.1), accepted: false },
+    { name: "home-visual-v2.png", run_id: "demo-run-2", task_id: "T4", who: "design", date: day(0.3), accepted: false },
+    { name: "test-report.md", run_id: "demo-run-1", task_id: "T5", who: "qa", date: day(0.6), accepted: false },
+    { name: "login-page.md", run_id: "demo-run-1", task_id: "T1", who: "dev", date: day(1), accepted: true },
+    { name: "next-week.md", run_id: "demo-run-1", task_id: "T9", who: "admin", date: day(2), accepted: true },
+    { name: "api-doc.md", run_id: "demo-run-0", task_id: "T2", who: "dev", date: day(3), accepted: true },
+  ] };
+})();
+// 有工作的人（部門 session 正在回、或帳本裡有沒交的派工、或卡住）：不閒逛、不去聊天，人在外面就回座位
+function hasWork(id) { const p = INFO.people[id]; return deptBusy.has(id) || (p?.open ?? 0) > 0 || ["work", "blocked"].includes(p?.bubble?.kind); }
+const BUBBLE_ICON = { work: "⌨ ", wait: "⏳ ", blocked: "⛔ " };
+function renderOffice() {
+  for (const id of staff) {
+    const s = state[id]; if (!s) continue;
+    const p = INFO.people[id], b = p?.bubble || (deptBusy.has(id) ? { kind: "work", text: s.task && s.task !== "—" ? s.task : "處理中" } : null);
+    s.st.hidden = !b; s.st.className = "st " + (b?.kind || ""); s.st.textContent = b ? BUBBLE_ICON[b.kind] + b.text : "";
+    s.tagEl.classList.toggle("nosess", !DEMO && !p?.session);
+    if (hasWork(id) && !s.chat && !s.moving && !atSpot(s, ...AGENTS[id].home)) moveTo(id, "home");
+  }
+  renderRail(); if (cardId) renderCard(); if (!document.getElementById("shelf").hidden) renderShelf();
+}
+async function pollOffice() {
+  if (DEMO) INFO = DEMO_INFO;
+  else try { const d = await (await fetch("/api/office")).json(); if (d && d.people) INFO = d; } catch {}
+  renderOffice();
+}
+setInterval(pollOffice, 15000);
+
+// 左側名冊：每個人一顆頭像，外圈顏色＝狀態（綠：工作中、黃：卡住或等人、灰：閒著）；沒有 session 的人整顆變灰（按需上班）
+const ringOf = id => {
+  if (!AGENTS[id].type) return ["working", "thinking"].includes(state[id]?.s) ? "#22c55e" : state[id]?.s === "waiting" ? "#f59e0b" : "#cfc8bd";
+  const k = INFO.people[id]?.bubble?.kind;
+  return k === "blocked" || k === "wait" ? "#f59e0b" : hasWork(id) ? "#22c55e" : "#cfc8bd";
+};
+function renderRail() {
+  const ids = ["owner", "atlas", ...staff].filter(id => AGENTS[id]);
+  document.getElementById("rail").innerHTML = ids.map(id => {
+    const a = AGENTS[id], off = !DEMO && !!a.type && !INFO.people[id]?.session;
+    return `<button type="button" class="r${off ? " off" : ""}" data-id="${id}" title="${esc(a.name)} · ${esc(a.role)}${off ? "（還沒有 session）" : ""}" style="--c:${a.color};--ring:${ringOf(id)}"><span class="av">${esc(a.m || "?")}</span><span class="nm">${esc(a.name)}</span></button>`;
+  }).join("");
+}
+document.getElementById("rail").addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) openCard(b.dataset.id); });
+
+// 右上小地圖：房間、主管亭、每個人的位置；點一下鏡頭跳過去（「重設視角」回全景）
+const mm = document.getElementById("mm"), mg = mm.getContext("2d");
+const MX = x => (x - FLOOR.x0) / (FLOOR.x1 - FLOOR.x0) * mm.width, MZ = z => (z - FLOOR.z0) / (FLOOR.z1 - FLOOR.z0) * mm.height;
+function drawMap() {
+  mg.fillStyle = "#efe6d6"; mg.fillRect(0, 0, mm.width, mm.height);
+  for (const r of PLAN.rooms) { mg.fillStyle = r.kind === "dept" ? r.color + "55" : r.kind === "exec" ? "#d6bd96" : "#e3cfae"; mg.fillRect(MX(r.x0) + 1, MZ(r.z0) + 1, MX(r.x1) - MX(r.x0) - 2, MZ(r.z1) - MZ(r.z0) - 2); }
+  mg.fillStyle = "#d6bd96"; mg.beginPath(); mg.arc(MX(0), MZ(0), PR / (FLOOR.x1 - FLOOR.x0) * mm.width, 0, 7); mg.fill();
+  for (const s of Object.values(state)) { mg.beginPath(); mg.arc(MX(s.root.position.x), MZ(s.root.position.z), 5, 0, 7); mg.fillStyle = ringOf(s.id) === "#cfc8bd" ? "#9a917f" : ringOf(s.id); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = "#fff"; mg.stroke(); }
+}
+setInterval(drawMap, 500);
+mm.addEventListener("click", e => {
+  const r = mm.getBoundingClientRect(), x = FLOOR.x0 + (e.clientX - r.left) / r.width * (FLOOR.x1 - FLOOR.x0), z = FLOOR.z0 + (e.clientY - r.top) / r.height * (FLOOR.z1 - FLOOR.z0);
+  controls.target.set(x, 0, z); camera.position.copy(controls.target).add(CAM0.clone().sub(TARGET0)); camera.zoom = 2.4; camera.updateProjectionMatrix(); controls.update();
+});
+
+// 書架：點閱覽角的書櫃（或工具列的「書架」）列出最近 20 件交件：檔名、誰交的、日期、有沒有驗收
+const whoName = id => !id ? "—" : AGENTS[id]?.name || id;
+const fmtDay = iso => { const d = new Date(iso); return isNaN(d) ? "—" : d.toLocaleString("zh-TW", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }); };
+function renderShelf() {
+  const list = INFO.shelf || [];
+  document.getElementById("shelfBody").innerHTML = list.length
+    ? `<ul class="shelf-list">${list.map(s => `<li><b>${esc(s.name)}</b><span>${esc(whoName(s.who))} · ${esc(fmtDay(s.date))} · <i class="${s.accepted ? "ok" : ""}">${s.accepted ? "✓ 已驗收" : "未驗收"}</i></span><span class="k">${esc(s.run_id)}${s.task_id ? " / " + esc(s.task_id) : ""}</span></li>`).join("")}</ul>`
+    : "<p>還沒有交件。部門交件（runtime/runs/&lt;run&gt;/artifacts/）後會出現在這裡。</p>";
+}
+function openShelf() { closeCard(); document.getElementById("shelf").hidden = false; renderShelf(); pollOffice(); }
+document.getElementById("shelfBtn").onclick = openShelf;
+document.getElementById("shelfClose").onclick = () => { document.getElementById("shelf").hidden = true; };
+addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("shelf").hidden = true; });
+
+// 名牌不互相重疊：每一格用投影算出名牌的位置（不讀 DOM），依優先順序留下不重疊的，其餘先藏起來（名冊裡都看得到）。
+// 優先：老闆、Atlas → 有泡泡的人 → 工作中 → 其他；房間標示最後，碰到名牌就讓位
+function declutter() {
+  const cw = labelRenderer.domElement.clientWidth, ch = labelRenderer.domElement.clientHeight, kept = [];
+  const hit = (a, m = 1) => kept.some(b => a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m);
+  const size = (el, hidden) => { let s = tagSize.get(el); if ((!s || declutterN % 30 === 0) && !hidden && el.offsetWidth) tagSize.set(el, s = [el.offsetWidth, el.offsetHeight]); return s; };
+  const prio = s => s.id === "owner" || s.id === "atlas" ? 0 : !s.st || s.st.hidden ? (["working", "thinking"].includes(s.s) ? 2 : 3) : 1;
+  for (const s of Object.values(state).sort((a, b) => prio(a) - prio(b))) {
+    const hid = s.tagEl.classList.contains("hid"), sz = size(s.nameEl, hid), bz = s.st && !s.st.hidden ? size(s.st, hid) : null;
+    if (!sz) continue;
+    s.tag.getWorldPosition(_v).project(camera);
+    const w = Math.max(sz[0], bz?.[0] ?? 0), x = (_v.x + 1) / 2 * cw, y = (1 - _v.y) / 2 * ch, r = [x - w / 2, y - sz[1] - (bz ? bz[1] + 2 : 0), x + w / 2, y];   // 名牌加上頭上的工作泡泡
+    const show = !hit(r);
+    if (show) kept.push(r);
+    if (show === hid) s.tagEl.classList.toggle("hid", !show);
+  }
+  for (const t of ROOM_TAGS) {
+    const hid = t.wrap.classList.contains("hid"), sz = size(t.el, hid);
+    if (!sz) continue;
+    t.o.getWorldPosition(_v).project(camera);
+    const x = (_v.x + 1) / 2 * cw, y = (1 - _v.y) / 2 * ch, r = [x - sz[0] / 2, y - sz[1] / 2, x + sz[0] / 2, y + sz[1] / 2];
+    const show = !hit(r);
+    if (show) kept.push(r);
+    if (show === hid) t.wrap.classList.toggle("hid", !show);
+  }
+  declutterN++;
+}
+
 const cast = DEMO ? Object.keys(AGENTS) : ["atlas", "owner", ...staff];
 const loadChar = name => (loadChar[name] ??= loader.loadAsync(CHARS + name + ".glb"));
 Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].head && loadChar(AGENTS[id].head)])))
@@ -1386,6 +1548,7 @@ Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].h
     cast.forEach((id, i) => makeAgent(id, models[i][0], models[i][1]));
     document.getElementById("loading").classList.add("hide");
     DEMO ? loop() : live();
+    pollOffice();
   })
   .catch(err => {
     console.error(err);
