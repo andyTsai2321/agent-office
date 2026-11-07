@@ -283,7 +283,7 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { planOffice, route, PAV, SPOTS, WANDER as WANDER_SPOTS, CHAT_SPOTS as LAYOUT_CHAT_SPOTS, FLOOR, PR } from "/layout.mjs";
+import { planOffice, route, MEET, BOOTHS, EXEC_COLOR } from "/layout.mjs";
 
 const CHARS = "/assets/kenney/characters/character-";
 
@@ -291,8 +291,8 @@ const DEMO = new URLSearchParams(location.search).has("demo");
 // 時段光線：白天、黃昏兩種（17 點到隔天 6 點用黃昏）；網址加 ?t=day 或 ?t=dusk 可以指定
 const DUSK = (new URLSearchParams(location.search).get("t") || ((h => h >= 17 || h < 6)(new Date().getHours()) ? "dusk" : "day")) === "dusk";
 const AGENTS = {
-  atlas:    { name: "Atlas",    role: "總經理",     title: "General Manager", does: "接你的需求、寫派工單、派給部門、驗收後回報你", m: "A", color: "#4f5dff", home: [...PAV.atlas], model: "male-d", head: "male-b", zone: "pav" },   // 西裝身體配 male-b 的頭；坐在中央主管亭東側
-  owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [...PAV.owner],  model: "male-d", boss: true, zone: "pav" },   // 主管亭西側
+  atlas:    { name: "Atlas",    role: "總經理",     title: "General Manager", does: "接你的需求、寫派工單、派給部門、驗收後回報你", m: "A", color: "#4f5dff", home: [0, 0, 0], model: "male-d", head: "male-b", zone: "lead" },   // 西裝身體配 male-b 的頭；坐在中央主管亭東側
+  owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [0, 0, 0],  model: "male-d", boss: true, zone: "lead" },   // 主管亭西側
 };
 // 部門同事：Atlas 建部門時寫進 <專案根目錄>/team.json。版面（layout.mjs）依 team.json 的順序排：同部門同一間、同一排，"office": true 的人進主管室
 let cardId = null, cardCtx;   // cardCtx：資訊卡那個部門的 context K（undefined = 還沒讀到）   // 資訊卡正在看誰（status() 會用到，所以宣告在最前面）
@@ -320,11 +320,14 @@ for (const [id, p] of Object.entries(PLAN.people)) {
   const look = /^(fe)?male-[a-f]$/.test(p.model) ? p.model : LOOKS[(Object.keys(AGENTS).length - 2) % LOOKS.length];
   AGENTS[id] = { name: plain(p.name), role: p.dept, title: plain(p.title), does: plain(p.does), m: plain(p.name).slice(0, 2), color: p.color, home: [...p.home], model: look, type: id, zone: p.room, office: !!p.office, lift: p.lift || 0 };
 }
+AGENTS.owner.home = [...PLAN.lead.owner]; AGENTS.atlas.home = [...PLAN.lead.atlas];
+AGENTS.owner.lift = 1.2; AGENTS.atlas.lift = 0.7;   // 前排兩人的名牌抬高，避開第一列桌島北側的人（R6-r1）；西邊的老闆再高 0.5，兩個名牌才錯開
+const FLOOR = PLAN.floor;
 const officeIds = Object.keys(AGENTS).filter(id => AGENTS[id].office);
 let INFO = { people: {}, shelf: [] };   // /api/office 的資料（泡泡、書架、工作狀態）；?demo 用示範資料
 // [x, z, 面向]：閒晃、聊天、遊戲的地點都在 layout.mjs（繞路測試用同一份）
-const SPOT = { ...SPOTS, lib3: SPOTS.shelf };   // lib3：示範劇本用的名字
-const WANDER = [...WANDER_SPOTS, "home", "home"];
+const SPOT = { ...PLAN.spots, lib3: PLAN.spots.shelf };   // 閒晃、遊戲、會議座位的地點都在 layout.mjs（樓層大小會變，跟著 PLAN 算）；lib3：示範劇本用的名字
+const WANDER = [...PLAN.wander, "home", "home"];
 const LABEL = { idle: "待命", thinking: "思考中", working: "工作中", waiting: "等你回覆", done: "完成", offline: "離線", none: "未建立" };
 
 /* ---------- 場景 ---------- */
@@ -347,9 +350,9 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.4;
 
 // 等角視角（正交鏡頭）：從右前方斜上看，看得到後牆和左牆
-let VIEW_H = 34;   // 畫面高度（公尺）：resize() 依長寬比調整，整層樓（44×34）都放得進來
+let VIEW_H = 27;   // 畫面高度（公尺）：resize() 依樓層大小和長寬比調整（樓層會跟著人數變深）
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-const TARGET0 = new THREE.Vector3(0, 0, -3.0);   // 稍微往後：後排的名牌不會被畫面上緣切掉
+const TARGET0 = new THREE.Vector3(0, 0, (PLAN.floor.z0 + PLAN.floor.z1) / 2 - 0.4);   // 鏡頭對準樓層中間（R6-r1：樓層跟著人數縮放）
 const CAM0 = TARGET0.clone().add(new THREE.Vector3(30, 30, 30));   // 等角：從右前方斜上看
 camera.position.copy(CAM0);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -465,7 +468,13 @@ const bean = (x, z, c) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.
 function seat(x, z, color, dual = false, tint = K.desk) { kenney("desk", x, z + 0.75, { h: DESK_H, tint }); for (const dx of dual ? [-0.4, 0.4] : [0]) kenney("computerScreen", x + dx, z + 0.87, { h: 0.5, y: DESK_H, rot: Math.PI }); kenney("computerKeyboard", x, z + 0.6, { h: 0.04, y: DESK_H, rot: Math.PI }); kenney("chairDesk", x, z, { h: 0.95, rot: Math.PI, tint: color }); }
 
 // 地板、外牆（後、左兩面）、窗外城市
-slab(FLOOR.x0 - 0.2, FLOOR.z0 - 0.2, FLOOR.x1 + 0.2, FLOOR.z1 + 0.2, K.hall, 0, 0.3);
+{   // 整層同一種暖色淺橡木地板（R6-r1）：一條條木板，canvas 畫的
+  const cv = document.createElement("canvas"); cv.width = 64; cv.height = 256; const x = cv.getContext("2d");
+  x.fillStyle = "#d2a675"; x.fillRect(0, 0, 64, 256); let sd = 3; const rr = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 4; i++) { x.fillStyle = `rgba(120,70,30,${0.04 + rr() * 0.06})`; x.fillRect(i * 16, 0, 16, 256); x.fillStyle = "rgba(90,50,20,.18)"; x.fillRect(i * 16, 0, 1, 256); x.fillRect(i * 16, rr() * 256, 16, 1); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set((FLOOR.x1 - FLOOR.x0) / 2.4, (FLOOR.z1 - FLOOR.z0) / 2.4); t.anisotropy = 8;
+  slab(FLOOR.x0 - 0.2, FLOOR.z0 - 0.2, FLOOR.x1 + 0.2, FLOOR.z1 + 0.2, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 }), 0, 0.3);
+}
 function skylineTex() {   // 窗玻璃：天空漸層＋遠方建築剪影；黃昏換暖色、遠方的窗會亮
   const cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const x = cv.getContext("2d");
   const g = x.createLinearGradient(0, 0, 0, 256); if (DUSK) { g.addColorStop(0, "#5b4a7a"); g.addColorStop(0.6, "#f29a63"); g.addColorStop(1, "#ffd7a0"); } else { g.addColorStop(0, "#9cc6e6"); g.addColorStop(1, "#e8f1f6"); }
@@ -493,16 +502,7 @@ function skylineTex() {   // 窗玻璃：天空漸層＋遠方建築剪影；黃
 }
 const SHELF_HIT = [], MEET_HIT = [];   // 閱覽角書櫃、會議室的點擊範圍
 
-// 各房間的地毯（派工時會亮）
 const zones = {};
-function zone(name, color, x0, x1, z0, z1, title, tagAt = [x0 + 1.1, z0 + 0.35]) {
-  const mat = std(new THREE.Color(color).lerp(new THREE.Color(0x3a332d), 0.68), 0.98, 0, { emissive: color, emissiveIntensity: 0 });
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.8, z1 - z0 - 0.8), mat);
-  rug.userData.rug = true;
-  rug.rotation.x = -Math.PI / 2; rug.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2); rug.receiveShadow = true; scene.add(rug);
-  zones[name] = { mat, target: 0 };
-  if (title) label2d(title, "room-tag", tagAt[0], 0.05, tagAt[1]);
-}
 
 
 // 家具：Kenney Furniture Kit（CC0），依指定高度等比縮放，底部貼地（或貼在 y 上）
@@ -568,103 +568,130 @@ const sticky = (c, x, y, s, color, lines = 2) => {
   for (let i = 0; i < lines; i++) { c.beginPath(); c.moveTo(x + 10, y + 18 + i * 14); c.lineTo(x + s - 12 - (i % 2) * 14, y + 18 + i * 14); c.stroke(); }
 };
 
-// 立著的板子（不靠牆的地方用）
-function standBoard(draw, w, h, x, z) {
-  decal(draw, w, h, x, 1.35, z);
-  for (const dx of [-w / 2 + 0.05, w / 2 - 0.05]) box(0.04, 1.35, 0.04, M.deskLeg, x + dx, 0.67, z - 0.03);
-}
-// ---------- 房間：牆、地毯、家具全部照 PLAN（layout.mjs）排 ----------
+// ---------- R6：長條併桌（benching）。牆、桌島、房間、家具全部照 PLAN（layout.mjs）排；素材是 Kenney（CC0）和程式畫的方塊 ----------
+const DESK_TOP = "#f1f0ec", METAL = "#2a2d32", CHAIR_WARM = "#b8653a";
 for (const [a, b, kind] of PLAN.walls) wallSeg(a, b, kind);
-const ROOM_TAG_AT = r => r.side === "N" ? [r.cx, r.z1 - 0.9] : r.side === "S" ? [r.cx, r.z1 - 0.6] : r.side === "E" ? [r.cx, r.z1 - 0.9] : [r.cx, r.z1 - 0.6];   // 北排標示在大廳那一側、南排在前緣：都離座位一排的名牌遠
-const PROPS = ["screen", "kanban", "swatch", "chart", "kanban", "diagram"];
+const FL = PLAN.floor, LZ = PLAN.lz;
+// 派工時會亮的地毯：跟地板同色，平常看不出來，忙的時候發出部門色
+function glowZone(name, color, x0, x1, z0, z1) {
+  const m = std("#d2a675", 0.95, 0, { emissive: color, emissiveIntensity: 0, transparent: true, opacity: 0.55 });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m);
+  rug.rotation.x = -Math.PI / 2; rug.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2); rug.receiveShadow = true; rug.userData.rug = true; scene.add(rug);
+  zones[name] = { mat: m, target: 0 };
+}
+function benchSeat([x, z, rot], person, color) {   // 桌島上的一個位子：椅子、螢幕、鍵盤、滑鼠、檯燈、小盆栽、杯子、筆記本；空位擺筆電；隔板上一塊部門色牌
+  const f = Math.cos(rot), v = Math.abs(Math.round(x * 5 + z * 3)) % 4;   // f = +1 面向南；v 讓每個位子的小物不一樣
+  kenney("chairDesk", x, z - f * 0.05, { h: 0.95, rot: rot + Math.PI, tint: CHAIR_WARM });
+  kenney("computerScreen", x + 0.1, z + f * 0.62, { h: 0.42, y: 0.75, rot: rot + Math.PI });
+  kenney("computerKeyboard", x + 0.05, z + f * 0.38, { h: 0.03, y: 0.75, rot: rot + Math.PI });
+  kenney("computerMouse", x + 0.36, z + f * 0.4, { h: 0.03, y: 0.75 });
+  kenney("lampSquareTable", x + 0.66 * (v % 2 ? 1 : -1), z + f * 0.66, { h: 0.4, y: 0.75 });
+  kenney(["plantSmall1", "plantSmall2", "plantSmall3"][v % 3], x - 0.62 * (v % 2 ? 1 : -1), z + f * 0.62, { h: 0.25, y: 0.75 });
+  cyl(0.045, 0.045, 0.1, mat(["#f4efe6", "#c8733f", "#2f4858", "#e8b631"][v]), x - 0.45, 0.8, z + f * 0.4, 14);   // 馬克杯
+  box(0.22, 0.02, 0.3, mat(["#2f4858", "#c8733f", "#7c9a5b", "#e8dcc6"][v]), x + 0.62 * (v % 2 ? -1 : 1), 0.77, z + f * 0.3);   // 筆記本
+  if (!person) kenney("laptop", x, z + f * 0.35, { h: 0.2, y: 0.75, rot: rot + Math.PI });
+  if (person) box(0.32, 0.09, 0.015, mat(color), x - 0.4, 0.97, z + f * 0.82);   // 色牌貼在中間隔板上
+}
+const ISLAND_TAGS = [];
+for (const s of PLAN.islands) {   // 長條併桌：白色桌面、黑色金屬腳、中間淺灰毛氈隔板、上方一條線型吊燈
+  const { cx, cz, len } = s, D = 1.6;
+  box(len, 0.04, D, mat(DESK_TOP, 0.5), cx, 0.74, cz);
+  for (let k = 0; k <= s.side; k += 2) { const x = cx - len / 2 + Math.min(k * 1.8, len) + (k === 0 ? 0.06 : k * 1.8 >= len ? -0.06 : 0); box(0.05, 0.72, D - 0.12, mat(METAL, 0.4, 0.5), x, 0.36, cz); }
+  box(len - 0.1, 0.34, 0.04, mat("#aeb4ba", 0.95), cx, 0.93, cz); box(len - 0.1, 0.03, 0.06, mat("#8a9097"), cx, 1.11, cz);
+  box(len - 0.4, 0.05, 0.14, mat("#202327"), cx, 2.75, cz); for (const dx of [-1, 1]) cyl(0.006, 0.006, 0.4, mat("#333"), cx + dx * (len / 2 - 0.4), 2.98, cz, 4);
+  const lit = new THREE.Mesh(new THREE.BoxGeometry(len - 0.5, 0.01, 0.1), new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffe6b0, emissiveIntensity: DUSK ? 2 : 0.6 })); lit.position.set(cx, 2.72, cz); scene.add(lit);
+  glowZone(s.id, s.depts[0]?.color || "#9a8f84", cx - len / 2 - 0.4, cx + len / 2 + 0.4, cz - 2.2, cz + 2.2);
+  for (const q of s.seats) benchSeat(q.at, q.person, q.person ? AGENTS[q.person]?.color : null);
+  const names = s.depts.map(d => d.name), sign = names.length ? (names.length > 3 ? names.slice(0, 3).join("・") + ` 等 ${names.length} 部門` : names.join("・")) : "空桌島";
+  ISLAND_TAGS.push(label2d(`桌島 ${s.letter}｜${sign}`, "room-tag", cx, 0.05, cz + 2.5));
+}
+// 前排：老闆和總經理共用一張 2 人白桌，兩側是白板牆、影印機、咖啡吧
+{
+  const z = PLAN.lead.owner[1];
+  box(3.2, 0.04, 0.8, mat(DESK_TOP, 0.5), 0, 0.74, z + 0.6); for (const dx of [-1.55, 1.55]) box(0.05, 0.72, 0.7, mat(METAL, 0.4, 0.5), dx, 0.36, z + 0.6);
+  for (const k of ["owner", "atlas"]) { const [x] = PLAN.lead[k]; kenney("chairModernCushion", x, z - 0.05, { h: 1.0, tint: "#7a4e30" }); kenney("computerScreen", x, z + 0.75, { h: 0.42, y: 0.75, rot: Math.PI }); kenney("computerKeyboard", x, z + 0.5, { h: 0.03, y: 0.75, rot: Math.PI }); kenney("lampSquareTable", x + (k === "owner" ? -0.6 : 0.6), z + 0.8, { h: 0.4, y: 0.75 }); }
+  kenney("plantSmall3", 0, z + 0.75, { h: 0.3, y: 0.75 });
+  glowZone("lead", AGENTS.atlas.color, -2.2, 2.2, z - 1.2, z + 1.6);
+  const white = (x) => { decal((c, W, H) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#9aa0a6", 10); for (let i = 0; i < 9; i++) sticky(c, 24 + (i % 3) * (W - 40) / 3, 24 + Math.floor(i / 3) * 70, 56, ["#f7d36b", "#9fd3c7", "#f4a3a8"][i % 3]); }, 2.2, 1.1, x, 1.3, z - 0.2);
+    for (const dx of [-1.05, 1.05]) box(0.04, 1.3, 0.04, M.deskLeg, x + dx, 0.65, z - 0.23); };
+  white(-10.4); white(-8.0);
+  box(0.75, 0.9, 0.62, mat("#eeece8"), 5.0, 0.45, z - 0.6); box(0.75, 0.16, 0.62, mat("#3a3d44"), 5.0, 0.98, z - 0.6);   // 影印機
+  kenney("kitchenBar", 7.6, z - 0.2, { h: 1.0 }); kenney("kitchenCoffeeMachine", 7.3, z - 0.2, { h: 0.35, y: 1.0 }); label2d("咖啡吧", "room-tag", 7.6, 0.05, z + 0.9);
+}
+// Atlas 桌上的「Desktop」小螢幕：收到訊息時會亮
+const hubMat = std(0x5865f2, 0.3, 0.1, { emissive: 0x5865f2, emissiveIntensity: 0.35 });
+box(0.5, 0.3, 0.04, hubMat, 1.4, 0.95, PLAN.lead.atlas[1] + 0.95);
+// 桌島兩側的空地：站立討論桌、懶骨頭角、植栽群；兩座之間一盆大植栽
+const standTable = (x, z) => { box(2.4, 0.05, 0.9, mat(DESK_TOP, 0.5), x, 1.05, z); for (const dx of [-1.1, 1.1]) box(0.06, 1.03, 0.8, mat(METAL, 0.4, 0.5), x + dx, 0.52, z);
+  kenney("laptop", x - 0.5, z, { h: 0.2, y: 1.07, rot: Math.PI }); kenney("laptop", x + 0.6, z, { h: 0.2, y: 1.07 }); for (const dx of [-0.8, 0, 0.8]) kenney("stoolBar", x + dx, z + 0.85, { h: 0.78, tint: CHAIR_WARM }); };
+const plantGroup = (x, z) => { bigPlant(x, z, 1.5); bigPlant(x + 0.9, z + 0.5, 1.1); bigPlant(x - 0.7, z + 0.7, 0.9); };
+const bean2 = (x, z) => { bean(x, z, "#c8733f"); bean(x + 1.1, z + 0.3, "#e8b631"); kenney("sideTable", x + 0.55, z - 0.6, { h: 0.45 }); };
+for (const f of PLAN.fills) {
+  const [x, z] = f.at;
+  if (f.kind === "stand") standTable(x, z); else if (f.kind === "bean") { bean2(x - 0.6, z - 0.4); bigPlant(x + 1.2, z + 0.8, 1.2); } else if (f.kind === "plants") plantGroup(x, z); else bigPlant(x, z, 1.3);
+}
+// 南邊家具帶：植栽群、自行車架、展示書架、懶骨頭角、植栽群
+{
+  const zb = FL.z1 - 1.1;
+  plantGroup(-8.4, zb);
+  box(2.6, 0.06, 0.06, mat(METAL), -5.0, 0.5, zb - 0.4);
+  for (const [dx, c] of [[-0.7, "#c8733f"], [0.6, "#2f4858"]]) { for (const dz of [-0.45, 0.45]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 8, 24), mat("#1f2226")); w.position.set(-5.0 + dx, 0.34, zb + dz); w.rotation.y = Math.PI / 2; scene.add(w); } box(0.04, 0.04, 0.9, mat(c), -5.0 + dx, 0.62, zb); }
+  kenney("bookcaseOpen", -0.6, zb - 0.5, { h: 1.7 }); kenney("bookcaseOpen", 1.0, zb - 0.5, { h: 1.7 }); bigPlant(2.2, zb - 0.5, 1.2);
+  bean2(4.0, zb - 0.2); plantGroup(8.0, zb);
+}
+// 電話亭 ×2：深灰盒子＋前面一片玻璃
+for (const [x, z] of BOOTHS) {
+  box(1.2, 2.3, 0.08, mat("#3d434a"), x, 1.15, z - 0.55); box(0.08, 2.3, 1.2, mat("#3d434a"), x - 0.6, 1.15, z); box(0.08, 2.3, 1.2, mat("#3d434a"), x + 0.6, 1.15, z); box(1.28, 0.08, 1.28, mat("#3d434a"), x, 2.3, z);
+  box(1.1, 2.1, 0.03, GLASS, x, 1.1, z + 0.6).castShadow = false; box(0.5, 0.04, 0.35, mat(DESK_TOP), x, 1.05, z - 0.3); kenney("stoolBar", x, z + 0.1, { h: 0.72, tint: "#e8833a" });
+}
+label2d("電話亭 ×2", "room-tag", 11.9, 0.05, BOOTHS[0][1] + 1.2);
+// 北牆的房間：玻璃辦公室（有人用：桌子、白板、圓桌；沒人用：專注室／電話間）、會議室
 for (const r of PLAN.rooms) {
-  const tagAt = ROOM_TAG_AT(r);
-  if (r.kind !== "cafe" && r.kind !== "meet") slab(r.x0 + 0.05, r.z0 + 0.05, r.x1 - 0.05, r.z1 - 0.05, r.kind === "exec" || r.kind === "spare" && r.wall === "glass" ? K.floor2 : K.floor, 0.02, 0.04);
-  if (r.kind === "dept" || r.kind === "exec") {
-    zone(r.id, r.color, r.x0, r.x1, r.z0, r.z1, r.title + (r.kind === "dept" ? "" : ""), tagAt);
-    r.seats.forEach(([x, z]) => seat(x, z, r.color, r.kind === "exec" || r.seats.length <= 2, r.kind === "exec" ? "#6b4a33" : K.desk));
-    const back = r.side === "N" ? r.z0 + 0.2 : null, i = Number(r.id.replace(/\D/g, "")) || 0;
-    if (back !== null) board(r.cx - 0.6, 1.75, back, r.kind === "exec" ? 2.4 : 4.2, 1.3, 0, r.kind === "exec" ? "diagram" : PROPS[i % PROPS.length]);
-    if (r.side === "N") { roundT(r.cx - (r.kind === "exec" ? 1.2 : 2.6), r.z1 - 2.6, 3); bigPlant(r.x0 + 0.6, r.z0 + 0.7, 1.0); }
-    else { roundT(r.cx + (r.kind === "exec" ? 1.2 : 2.6), r.z1 - 2.4, 3); bigPlant(r.x0 + 0.6, r.z1 - 0.7, 1.0); kenney("bookcaseOpen", r.x1 - 0.4, r.z0 + 3.6, { h: 1.5, rot: -Math.PI / 2 }); }
-  } else if (r.kind === "spare") {   // 沒人用的房間不留空：休息室、遊戲間、專注區、專注室、電話亭
-    label2d(r.title, "room-tag", tagAt[0], 0.05, tagAt[1]);
-    const cz = (r.z0 + r.z1) / 2;
-    if (r.theme === "lounge") { sofaSet(r.cx - 2, cz, "#5f7a5a"); sofaSet(r.cx + 2.4, cz, "#c98d5b"); kenney("lampRoundFloor", r.x1 - 0.8, r.z0 + 0.8, { h: 1.7 }); bigPlant(r.x0 + 0.7, r.z0 + 0.7, 1.1); }
-    else if (r.theme === "games") { ["#4285f4", "#ea4335", "#fbbc04", "#34a853"].forEach((c, k) => bean(r.cx - 2 + (k % 2) * 1.3, cz - 0.6 + Math.floor(k / 2) * 1.3, c)); kenney("cabinetTelevision", r.cx + 2.5, cz, { h: 0.55, rot: -Math.PI / 2 }); kenney("televisionModern", r.cx + 2.6, cz, { h: 1.0, y: 0.55, rot: -Math.PI / 2 }); bigPlant(r.x1 - 0.7, r.z0 + 0.7, 1.0); }
-    else if (r.theme === "focus") { for (const dx of [-2.4, 0, 2.4]) { kenney("desk", r.cx + dx, cz + 0.4, { h: DESK_H, tint: K.desk }); kenney("lampSquareTable", r.cx + dx + 0.4, cz + 0.4, { h: 0.4, y: DESK_H }); kenney("chairDesk", r.cx + dx, cz - 0.35, { h: 0.95, rot: Math.PI, tint: "#9a8f84" }); } bigPlant(r.x0 + 0.7, r.z1 - 0.7, 1.0); }
-    else { kenney("loungeChairRelax", r.cx, cz, { h: 0.85, tint: "#c98d5b" }); kenney("lampRoundFloor", r.cx + 1.2, cz - 0.6, { h: 1.6 }); bigPlant(r.x1 - 0.6, r.z1 - 0.7, 0.9); }
-  } else if (r.kind === "lib") {   // 閱覽角：西側一整排書櫃（書架＝最近交件，點書櫃看清單）、沙發、立燈
-    zone("library", "#16a36a", r.x0, r.x1, r.z0, r.z1, r.title, tagAt);
-    for (const z of [9.6, 11.0, 12.4, 13.8, 15.2]) kenney("bookcaseOpen", r.x0 + 0.4, z, { h: 2.0, rot: Math.PI / 2 });
-    sofaSet(r.cx + 1.4, 12.6, "#5f7a5a"); kenney("lampRoundFloor", r.x1 - 0.6, r.z1 - 0.8, { h: 1.7 });
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.2, 7.0), new THREE.MeshBasicMaterial({ visible: false }));   // 點書櫃用的範圍（看不到）
-    hit.position.set(r.x0 + 0.45, 1.1, 12.4); hit.userData.shelf = true; scene.add(hit); SHELF_HIT.push(hit);
-  } else if (r.kind === "cafe") {   // 茶水間：北牆吧台、咖啡機、冰箱；中間桌球桌、撞球桌
-    zone("cafe", "#c96442", r.x0, r.x1, r.z0, r.z1, null);
-    label2d(r.title, "room-tag", r.x0 + 1.6, 0.05, r.z1 - 0.9);
-    for (let i = 0; i < 4; i++) kenney("kitchenCabinet", -21.2 + i * 0.95, -7.55, { h: 0.95 });
-    kenney("kitchenCoffeeMachine", -21.2, -7.6, { h: 0.4, y: 0.95 }); kenney("kitchenMicrowave", -19.3, -7.6, { h: 0.35, y: 0.95 });
-    kenney("kitchenFridgeLarge", -16.9, -7.4, { h: 2.0 }); for (let i = 0; i < 3; i++) kenney("stoolBar", -20.8 + i * 0.9, -6.7, { h: 0.75 });
-    bigPlant(-21.3, 7.2, 1.1); bigPlant(-14.7, -7.2, 0.9);
-  } else if (r.kind === "meet") {   // 8 人會議室：先只放家具（木圓桌、椅子、後牆大螢幕、喇叭、邊桌、植栽），會議功能另外規劃
-    zone("meet", "#2f80ed", r.x0, r.x1, r.z0, r.z1, null);
-    label2d(r.title, "room-tag", r.cx + 1.2, 0.05, r.z1 + 0.5);
-    cyl(1.3, 1.3, 0.06, mat("#8a5a3b", 0.6), r.cx, 0.75, 0, 40); cyl(0.12, 0.12, 0.72, mat("#3a2c24"), r.cx, 0.36, 0, 12);
-    for (let i = 0; i < 8; i++) { if (i === 0 || i === 6) continue; const a = i / 8 * Math.PI * 2; kenney("chairCushion", r.cx + Math.sin(a) * 1.85, Math.cos(a) * 1.85, { h: 0.9, rot: a + Math.PI, tint: K.chair }); }   // 南、西兩張留給站著開會的人（SPOT meeting／meeting2）
-    { const hit = new THREE.Mesh(new THREE.BoxGeometry(r.x1 - r.x0, 2.4, r.z1 - r.z0), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(r.cx, 1.2, 0); scene.add(hit); MEET_HIT.push(hit); }   // 大螢幕是會議的 transcript（drawMeetScreen）
-    kenney("speaker", r.x1 - 0.6, r.z0 + 0.6, { h: 0.9 }); kenney("sideTable", r.x1 - 0.6, r.z1 - 0.7, { h: 0.6 }); bigPlant(r.x0 + 0.6, r.z0 + 0.6, 0.9);
+  const cx = r.cx, cz = (r.z0 + r.z1) / 2;
+  if (r.kind === "exec") {
+    glowZone(r.id, EXEC_COLOR, r.x0 + 0.2, r.x1 - 0.2, r.z0 + 0.2, r.z1 - 0.2);
+    label2d(`${AGENTS[Object.keys(PLAN.people).find(id => PLAN.people[id].room === r.id)]?.name || ""}・${r.title}`, "room-tag", cx, 0.05, r.z1 - 0.7);
+    const [sx, sz] = r.seats[0];
+    seat(sx, sz, EXEC_COLOR, true, "#6b4a33"); board(cx - 0.6, 1.7, r.z0 + 0.2, 2.6, 1.3, 0, "diagram"); roundT(cx - 0.6, r.z1 - 2.0, 3); bigPlant(r.x1 - 0.5, r.z0 + 0.6, 0.9);
+  } else if (r.kind === "spare") {
+    label2d(`${r.title}（空）`, "room-tag", cx, 0.05, r.z1 - 0.7);
+    if (r.title === "專注室") { kenney("loungeChairRelax", cx, cz, { h: 0.85, rot: Math.PI, tint: CHAIR_WARM }); kenney("lampRoundFloor", cx + 1.2, cz - 1.4, { h: 1.6 }); bigPlant(cx - 1.6, cz - 1.8, 1); }
+    else { box(0.8, 0.04, 0.6, mat(DESK_TOP), cx, 1.05, cz - 1.6); kenney("stoolBar", cx, cz - 0.8, { h: 0.75, tint: CHAIR_WARM }); board(cx, 1.5, r.z0 + 0.25, 2.2, 1.6, 0, "screen"); }
+  } else if (r.kind === "meet") {   // 8 人會議室：木圓桌、椅子、後牆大螢幕（大螢幕的內容在「會議」那一段畫）；兩個位子留給站著開會的人
+    glowZone("meet", "#2f80ed", r.x0 + 0.2, r.x1 - 0.2, r.z0 + 0.2, r.z1 - 0.2);
+    label2d(r.title + "↓ 入口", "room-tag", r.door.x + 1.2, 0.05, r.z1 + 0.7);
+    cyl(1.3, 1.3, 0.06, mat("#8a5a3b", 0.6), MEET.cx, 0.75, MEET.tz, 40); cyl(0.12, 0.12, 0.72, mat("#3a2c24"), MEET.cx, 0.36, MEET.tz, 12);
+    for (let i = 0; i < 8; i++) { if (i === 3 || i === 4) continue; const a = i / 8 * Math.PI * 2; kenney("chairCushion", MEET.cx + Math.sin(a) * 1.85, MEET.tz + Math.cos(a) * 1.85, { h: 0.9, rot: a + Math.PI, tint: "#6b4a33" }); }
+    kenney("speaker", r.x1 - 0.6, r.z0 + 0.6, { h: 0.9 }); bigPlant(r.x1 - 0.6, r.z1 - 0.7, 1);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(r.x1 - r.x0, 2.4, r.z1 - r.z0), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(cx, 1.2, cz); scene.add(hit); MEET_HIT.push(hit);
+  } else if (r.kind === "cafe") {   // 茶水間（西北角，開放）：吧台、咖啡機、冰箱、高腳椅、兩張圓桌
+    glowZone("cafe", "#c96442", r.x0 + 0.2, r.x1 - 0.2, r.z0 + 0.2, r.z1 - 0.2);
+    label2d(r.title, "room-tag", cx, 0.05, r.z1 - 0.6);
+    for (let i = 0; i < 4; i++) kenney("kitchenCabinet", -17.0 + i * 0.95, r.z0 + 0.45, { h: 0.95 });
+    kenney("kitchenCoffeeMachine", -17.0, r.z0 + 0.4, { h: 0.4, y: 0.95 }); kenney("kitchenMicrowave", -15.1, r.z0 + 0.4, { h: 0.35, y: 0.95 }); kenney("kitchenFridgeLarge", -10.7, r.z0 + 0.7, { h: 2.0 });
+    for (const x of [-15.6, -14.6, -13.6]) kenney("stoolBar", x, r.z0 + 1.9, { h: 0.75, tint: CHAIR_WARM });
+    roundT(-16.6, -9.8, 3); roundT(-12.2, -9.8, 3);
+  } else if (r.kind === "games") {   // 遊戲角：桌球桌、沙發
+    label2d(r.title, "room-tag", -15.6, 0.05, -1.0);
+    kenney("loungeSofa", -14, -1.3 + (r.z1 - 0.6 > -0.4 ? 0 : 0), { h: 0.85, rot: Math.PI, tint: "#5f7a5a" });
+  } else if (r.kind === "lib") {   // 閱覽角：北邊一整排書牆（書架＝最近交件，點書櫃看清單）、沙發、立燈
+    glowZone("library", "#16a36a", r.x0 + 0.2, r.x1 - 0.2, r.z0 + 0.2, r.z1 - 0.2);
+    label2d(r.title, "room-tag", cx, 0.05, r.z1 - 0.6);
+    bookwall(cx, r.z0 + 0.3, r.x1 - r.x0 - 1.0, 1.9, 0);
+    sofaSet(cx + 0.6, r.z0 + 3.4, "#5f7a5a"); kenney("lampRoundFloor", r.x0 + 0.6, r.z1 - 0.8, { h: 1.7 });
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(r.x1 - r.x0 - 1.0, 2.2, 0.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(cx, 1.1, r.z0 + 0.4); hit.userData.shelf = true; scene.add(hit); SHELF_HIT.push(hit);
+  } else if (r.kind === "lounge") {   // 休息區：沙發組、躺椅、圓桌
+    const rug2 = slab(r.x0, r.z0, r.x1, r.z1, mat("#c9a27e", 1), 0.03, 0.012); rug2.castShadow = false;
+    label2d(r.title, "room-tag", 16.4, 0.05, r.z1 - 0.2);
+    sofaSet(14.4, -0.6, "#7a8b6a"); kenney("loungeChairRelax", 12.0, -0.4, { h: 0.85, rot: Math.PI / 2, tint: CHAIR_WARM }); roundT(14.4, r.z1 - 2.2, 4); bigPlant(17.0, r.z1 - 0.4, 1.3);
   }
 }
-// 遊戲：桌球桌、撞球桌（在茶水間）
-const PT = { x: -18.6, z: 3.5 };
-box(2.7, 0.2, 1.55, std(0x6b4226, 0.45), PT.x, 0.72, PT.z);
-box(2.5, 0.04, 1.35, std(0x1f7a4a, 0.95), PT.x, 0.83, PT.z);
-for (const [dx, dz] of [[-1.2, -0.65], [1.2, -0.65], [-1.2, 0.65], [1.2, 0.65]]) box(0.16, 0.62, 0.16, std(0x4a2e1b, 0.5), PT.x + dx, 0.31, PT.z + dz);
-const ballC = [0xffffff, 0xf2c14e, 0x2f5bd3, 0xd1402c, 0x6b3fa0, 0xf08a24, 0x1f7a4a, 0x111111];
-const poolBalls = ballC.map((c, i) => {
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), std(c, 0.2));
-  b.position.set(i ? PT.x - 0.5 - (i % 3) * 0.12 : PT.x + 0.6, 0.905, PT.z + (i ? (i % 4 - 1.5) * 0.12 : 0));
-  b.castShadow = true; scene.add(b);
-  return { m: b, vx: 0, vz: 0, home: b.position.clone() };
-});
-const cue = box(1.5, 0.03, 0.03, std(0xd9b38c, 0.5), PT.x + 0.9, 0.9, PT.z + 0.75); cue.rotation.y = -0.15;
-const TT = { x: -18.6, z: -2.5 };
+// 遊戲：桌球桌（遊戲角）
+const TT = { x: -14, z: -3.8 };
 box(2.6, 0.05, 1.45, std(0x2a5bd7, 0.5), TT.x, 0.76, TT.z);
 box(2.6, 0.006, 0.03, M.white, TT.x, 0.79, TT.z); box(0.04, 0.16, 1.55, M.white, TT.x, 0.86, TT.z);
 for (const dx of [-1.1, 1.1]) for (const dz of [-0.6, 0.6]) box(0.06, 0.74, 0.06, M.deskLeg, TT.x + dx, 0.37, TT.z + dz);
-
-// 中央主管亭：圓形玻璃環（門在南偏東）、老闆桌、Atlas 三螢幕、兩面書牆、小圓桌
-{
-  const PRr = PAV.r, ring = cyl(PRr + 2.0, PRr + 2.0, 0.02, mat("#dcc6a4", 0.9), 0, 0.012, 0, 72); ring.castShadow = false;
-  cyl(PRr, PRr, 0.06, mat(K.floor2, 0.7), 0, 0.03, 0, 64).castShadow = false;
-  zone("pav", AGENTS.atlas.color, -3.6, 3.6, -3.6, 3.6, null);
-  const N = 20;
-  for (let i = 0; i < N; i++) {
-    const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, am = (a0 + a1) / 2, deg = am * 180 / Math.PI;
-    if (deg > PAV.gap[0] && deg < PAV.gap[1]) continue;   // 門口
-    const L = 2 * PRr * Math.sin(Math.PI / N), x = Math.cos(am) * PRr, z = Math.sin(am) * PRr;
-    const g = box(L, 2.6, 0.04, GLASS, x, 1.35, z); g.rotation.y = -am + Math.PI / 2; g.castShadow = false;
-    box(L, 0.05, 0.06, mat(K.trim, 0.6), x, 2.65, z).rotation.y = -am + Math.PI / 2; box(L, 0.08, 0.08, mat(K.trim, 0.6), x, 0.04, z).rotation.y = -am + Math.PI / 2;
-    box(0.06, 2.7, 0.06, mat(K.trim, 0.6), Math.cos(a0) * PRr, 1.35, Math.sin(a0) * PRr);
-  }
-  bookwall(-2.3, -4.05, 2.8, 2.2, 0.3); bookwall(2.3, -4.05, 2.8, 2.2, -0.3);
-  const [ox, oz] = PAV.owner, [ax, az] = PAV.atlas;
-  kenney("desk", ox, oz + 0.8, { h: 0.78, tint: "#6b4a33" }); kenney("laptop", ox, oz + 0.9, { h: 0.22, y: 0.78, rot: Math.PI }); kenney("chairDesk", ox, oz, { h: 1.05, rot: Math.PI, tint: "#3a3d44" });
-  seat(ax, az, "#24305e", true);
-  roundT(-2.6, 1.9, 3); kenney("loungeChairRelax", 3.0, 2.3, { h: 0.85, rot: -Math.PI * 0.75, tint: "#e6dccb" }); bigPlant(0, -4.35, 1.0);
-  label2d("主管亭", "room-tag", -3.6, 0.05, 5.9);
-}
-// Atlas 桌邊的「Desktop」看板：收到訊息時會亮
-const hubMat = std(0x5865f2, 0.3, 0.1, { emissive: 0x5865f2, emissiveIntensity: 0.35 });
-box(0.06, 1.2, 0.06, M.deskLeg, 3.7, 0.6, -3.2); box(0.8, 0.5, 0.06, hubMat, 3.7, 1.45, -3.2);
-// 大廳：白板、兩組沙發、植栽、立燈（都靠外側，中間留寬）
-standBoard((c, W, H) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#8b6a4e", 12); const cw = (W - 40) / 3; c.font = `700 30px ${FONT}`; c.fillStyle = "#3b3530";
-  ["待辦", "進行中", "完成"].forEach((t, i) => c.fillText(t, 30 + i * cw, 52)); const colors = ["#ffe066", "#ffadad", "#a0e7a0", "#9bd0ff", "#ffc078"];
-  [[4, 0], [3, 1], [5, 2]].forEach(([n, col]) => { for (let k = 0; k < n; k++) sticky(c, 30 + col * cw + (k % 2) * 92, 84 + Math.floor(k / 2) * 92, 80, colors[(k + col * 2) % 5]); }); }, 2.2, 1.1, -8.6, -5.6);
-sofaSet(-9.4, 4.3, "#c98d5b"); kenney("loungeSofa", 10.2, -6.6, { h: 0.85, tint: "#5f7a5a" }); kenney("tableCoffee", 10.2, -5.5, { h: 0.4 });
-for (const [x, z] of [[-12.8, -6.6], [-12.8, 6.6], [8.6, 7.0], [-5.4, 7.0], [13.6, 6.6]]) bigPlant(x, z, 1.2);
-for (const [x, z] of [[-6, -7], [6, -7]]) kenney("lampRoundFloor", x, z, { h: 1.7 });
+for (const [x, z] of [[17.2, -5.6], [-9.6, -5.9], [9.6, -5.9]]) bigPlant(x, z, 1.4);
 
 
 /* ---------- 人物 ---------- */
@@ -735,8 +762,7 @@ const atSpot = (s, x, z) => !s.target ? (s.root.position.x === x && s.root.posit
 const REST = {
   atlas: s => atSpot(s, ...AGENTS.atlas.home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit")
              : atSpot(s, SPOT.inbox[0], SPOT.inbox[1]) && s.s !== "idle" ? "talk"
-             : atSpot(s, SPOT.pingpong[0], SPOT.pingpong[1]) ? "swing"
-             : atSpot(s, SPOT.pool[0], SPOT.pool[1]) && poolStroke > 0 ? "swing" : "idle",
+             : atSpot(s, SPOT.pingpong[0], SPOT.pingpong[1]) ? "swing" : "idle",
   owner: s => atSpot(s, SPOT.pingpong2[0], SPOT.pingpong2[1]) ? (Date.now() < (s.talkUntil || 0) ? "talk" : "swing")
            : Date.now() < (s.talkUntil || 0) ? "sit_talk" : (Math.floor(Date.now() / 15000) % 2 ? "typing" : "sit"),
 };
@@ -808,44 +834,6 @@ function updatePingPong(dt) {
   });
 }
 // 撞球：Atlas 每隔幾秒瞄準一顆球出桿，球會滾、互撞、碰邊反彈
-const POOL = { cx: PT.x, cz: PT.z, hx: 1.13, hz: 0.56, r: 0.055 };
-let poolStroke = 0, poolWait = 2, poolShots = 0, poolDir = new THREE.Vector2(1, 0);
-const cueHome = { p: cue.position.clone(), r: cue.rotation.y };
-function updatePool(dt) {
-  for (const b of poolBalls) {
-    b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt;
-    const k = Math.exp(-0.9 * dt); b.vx *= k; b.vz *= k;
-    if (Math.abs(b.m.position.x - POOL.cx) > POOL.hx) { b.m.position.x = POOL.cx + Math.sign(b.m.position.x - POOL.cx) * POOL.hx; b.vx *= -0.85; }
-    if (Math.abs(b.m.position.z - POOL.cz) > POOL.hz) { b.m.position.z = POOL.cz + Math.sign(b.m.position.z - POOL.cz) * POOL.hz; b.vz *= -0.85; }
-  }
-  for (let i = 0; i < poolBalls.length; i++) for (let j = i + 1; j < poolBalls.length; j++) {
-    const A = poolBalls[i], B = poolBalls[j], dx = B.m.position.x - A.m.position.x, dz = B.m.position.z - A.m.position.z, d = Math.hypot(dx, dz);
-    if (d === 0 || d > POOL.r * 2) continue;
-    const nx = dx / d, nz = dz / d, rel = (A.vx - B.vx) * nx + (A.vz - B.vz) * nz;
-    const push = (POOL.r * 2 - d) / 2;
-    A.m.position.x -= nx * push; A.m.position.z -= nz * push; B.m.position.x += nx * push; B.m.position.z += nz * push;
-    if (rel > 0) { A.vx -= rel * nx; A.vz -= rel * nz; B.vx += rel * nx; B.vz += rel * nz; }
-  }
-  const s = state.atlas, playing = near(s, "pool"), still = poolBalls.every(b => Math.hypot(b.vx, b.vz) < 0.03);
-  const white = poolBalls[0].m.position;
-  if (!playing) { cue.position.copy(cueHome.p); cue.rotation.set(0, cueHome.r, 0); poolStroke = 0; return; }
-  if (poolStroke > 0) {
-    poolStroke -= dt;
-    const pull = poolStroke > 0.25 ? (0.9 - poolStroke) * 0.5 : Math.max(0, poolStroke) * 1.3;   // 往後拉，再送出去
-    cue.position.set(white.x - poolDir.x * (0.8 + pull), 0.93, white.z - poolDir.y * (0.8 + pull));
-    if (poolStroke <= 0) { poolBalls[0].vx = poolDir.x * 2.8; poolBalls[0].vz = poolDir.y * 2.8; poolWait = 2.5; poolShots++; }
-    return;
-  }
-  if (!still) return;
-  poolWait -= dt;
-  if (poolWait > 0) return;
-  if (poolShots >= 6) { poolBalls.forEach(b => { b.m.position.copy(b.home); b.vx = b.vz = 0; }); poolShots = 0; poolWait = 1.5; return; }
-  const target = poolBalls[1 + Math.floor(Math.random() * (poolBalls.length - 1))].m.position;
-  poolDir.set(target.x - white.x, target.z - white.z).normalize();
-  cue.rotation.set(0, -Math.atan2(poolDir.y, poolDir.x), 0);
-  poolStroke = 0.9;
-}
-
 /* ---------- 迴圈 ---------- */
 let paused = false, speed = 1, runId = 0, stats;
 const clock = new THREE.Clock();
@@ -856,7 +844,8 @@ function resize() {
   const h = Math.max(320, Math.min(Math.round(w * 0.56), innerHeight - 230));
   renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
   const a = w / h;
-  VIEW_H = Math.max(37, 60 / a);   // 窄螢幕：整層樓的寬度（等角投影約 55m）要塞得進來
+  const span = (FLOOR.x1 - FLOOR.x0) + (FLOOR.z1 - FLOOR.z0);   // 等角投影下，整層樓的寬度約 span / √2、高度約 span / √6＋牆高
+  VIEW_H = Math.max(0.478 * span, 0.75 * span / a);   // 0.478：原型的 zoom = 0.88×59／span；窄螢幕時改以寬度為準
   Object.assign(camera, { left: -VIEW_H * a / 2, right: VIEW_H * a / 2, top: VIEW_H / 2, bottom: -VIEW_H / 2 });
   camera.updateProjectionMatrix();
 }
@@ -886,7 +875,7 @@ function tick() {
   for (const z of Object.values(zones)) z.mat.emissiveIntensity += (z.target - z.mat.emissiveIntensity) * Math.min(1, raw * 4);
   hubMat.emissiveIntensity += ((hubPing > 0 ? 1.4 : 0.35) - hubMat.emissiveIntensity) * Math.min(1, raw * 6);
   hubPing -= raw;
-  updatePingPong(dt); updatePool(dt);
+  updatePingPong(dt);
   for (let i = flights.length - 1; i >= 0; i--) {
     const f = flights[i]; f.t += dt / 1.3;
     f.orb.position.copy(f.curve.getPoint(Math.min(f.t, 1)));
@@ -1204,7 +1193,7 @@ setInterval(() => {
   if (Math.random() < 0.3) setTimeout(() => emote("atlas", Math.random() < 0.5 ? "yes" : "wave"), 7000);
 }, 1000);
 // 部門同事閒著時也會起身走走（白板、書櫃、茶水間…），晃一陣子再回座位；被派工時 startWork 會叫他們回座位
-const STAFF_WANDER = WANDER_SPOTS;   // layout.mjs：大廳、茶水間、閱覽角、會議室
+const STAFF_WANDER = PLAN.wander;   // layout.mjs：茶水間、遊戲角、閱覽角、休息區、會議室、站立桌…
 const staffNext = {};
 const spotKey = (x, z) => `${x},${z}`;
 setInterval(() => {
@@ -1226,7 +1215,7 @@ setInterval(() => {
 }, 1000);
 
 // 閒著的同事會湊在一起聊天：兩人走到聊天點、面對面輪流講話，講完各自晃回去；一有派工就散會
-const CHAT_SPOTS = LAYOUT_CHAT_SPOTS;   // layout.mjs：茶水間、大廳沙發、閱覽角
+const CHAT_SPOTS = PLAN.chatSpots;   // layout.mjs：茶水間、休息區、南邊家具帶、遊戲角
 const CHATS = [
   ["午餐吃什麼？", "巷口那家便當，走吧"],
   ["你那個 bug 修好了嗎？", "修好了，在等 review", "那我等等幫你看"],
@@ -1507,7 +1496,7 @@ const MX = x => (x - FLOOR.x0) / (FLOOR.x1 - FLOOR.x0) * mm.width, MZ = z => (z 
 function drawMap() {
   mg.fillStyle = "#efe6d6"; mg.fillRect(0, 0, mm.width, mm.height);
   for (const r of PLAN.rooms) { mg.fillStyle = r.kind === "dept" ? r.color + "55" : r.kind === "exec" ? "#d6bd96" : "#e3cfae"; mg.fillRect(MX(r.x0) + 1, MZ(r.z0) + 1, MX(r.x1) - MX(r.x0) - 2, MZ(r.z1) - MZ(r.z0) - 2); }
-  mg.fillStyle = "#d6bd96"; mg.beginPath(); mg.arc(MX(0), MZ(0), PR / (FLOOR.x1 - FLOOR.x0) * mm.width, 0, 7); mg.fill();
+  mg.fillStyle = "#f1f0ec"; for (const o of PLAN.obstacles) if (o.furn && o.id !== "booth") mg.fillRect(MX(o.furn.x0), MZ(o.furn.z0), MX(o.furn.x1) - MX(o.furn.x0), MZ(o.furn.z1) - MZ(o.furn.z0));   // 桌島、前排白桌
   for (const s of Object.values(state)) { mg.beginPath(); mg.arc(MX(s.root.position.x), MZ(s.root.position.z), 5, 0, 7); mg.fillStyle = ringOf(s.id) === "#cfc8bd" ? "#9a917f" : ringOf(s.id); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = "#fff"; mg.stroke(); }
 }
 setInterval(drawMap, 500);
@@ -1578,7 +1567,7 @@ const meetScreen = (() => {
   const r = PLAN.rooms.find(x => x.kind === "meet"), cv = document.createElement("canvas"); cv.width = 1056; cv.height = 336;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.4), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.4 }));
-  m.position.set(r.x1 - 0.18, 1.6, 0); m.rotation.y = -Math.PI / 2; scene.add(m);
+  m.position.set(MEET.cx, 1.6, r.z0 + 0.22); scene.add(m);   // 後牆（北牆）的大螢幕，面向會議桌
   return { cv, tex, r, n: -1 };
 })();
 function drawMeetScreen() {

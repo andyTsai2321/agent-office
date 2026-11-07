@@ -24,7 +24,7 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-PUBLIC_MAX_PEOPLE = 12   # 公開版辦公室的上限（dashboard/layout.mjs 的 MAX_PEOPLE）
+PUBLIC_MAX_PEOPLE = 20   # 公開版辦公室的上限（dashboard/layout.mjs 的 MAX_PEOPLE）
 
 
 class Stop(Exception):
