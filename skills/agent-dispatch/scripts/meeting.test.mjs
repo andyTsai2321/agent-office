@@ -27,6 +27,7 @@ const U = (i, w, r, o) => ({ input_tokens: i, cache_creation_input_tokens: w, ca
 const speech = (who, need = "無") => `我負責：${who} 的那一塊\n我不做：別人的部分\n我需要先拿到：${need}\n我交出去的東西：out-${who}.md，打開看得到內容\n風險：來不及 → 延後 → 先交草稿\n大小：小\n依據：README.md`;
 const write = (f, s) => { fs.writeFileSync(f, s); return f; };
 let k = 0; const ok = (name, fn) => { fn(); k++; };
+const FIELDS_LEN = t => checkSpeech(t).fields ? Object.values(checkSpeech(t).fields).reduce((n, v) => n + (v?.length || 0), 0) : 0;   // 7 欄內容的總字數（跟 checkSpeech 同一個算法）
 
 try {
   // ---------- 開會、發言 ----------
@@ -71,9 +72,12 @@ try {
     const l = readTranscript(R).at(-1); assert.deepEqual([l.role, l.tokens.total, l.tokens_source, l.check], ["追問", 12345, "trailer", "ok"]);
   });
   ok("追問一場只能一次", () => assert.match(sh("said", R, "dev", "--role", "追問", "--file", path.join(tmp, "f"), "--tokens", "1").out, /只能追問一次/));
-  ok("格式檢查：缺欄、超過 250 字、依據不是真的檔、需要寫部門 id、空話警告", () => {
+  ok("格式檢查：缺欄、超過 350 字（340 合格、360 不合格）、依據不是真的檔、需要寫部門 id、空話警告", () => {
     assert.match(checkSpeech("我負責：x").errs.join(), /缺「我不做」/);
-    assert.match(checkSpeech(speech("a").replace("那一塊", "x".repeat(260))).errs.join(), /超過 250/);
+    const base = FIELDS_LEN(speech("a")), pad = n => speech("a").replace("那一塊", "那一塊" + "x".repeat(n - base));   // 7 欄內容總字數剛好是 n
+    assert.ok(checkSpeech(pad(340)).ok, "340 字要合格");
+    assert.match(checkSpeech(pad(360)).errs.join(), /超過 350 字（360）/);
+    assert.ok(checkSpeech(pad(350)).ok, "剛好 350 字要合格");
     assert.match(checkSpeech(speech("a").replace("README.md", "nope/no.md")).errs.join(), /依據/);
     assert.match(checkSpeech(speech("a", "設計的東西"), { people: ["dev"] }).errs.join(), /部門 id/);
     assert.ok(checkSpeech(speech("a", "dev 的 x"), { people: ["dev"] }).ok);

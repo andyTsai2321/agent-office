@@ -24,7 +24,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "..", "..", "..");
 export const ROLES = ["開場", "發言", "追問", "整理", "老闆"];
 export const FIELDS = ["我負責", "我不做", "我需要先拿到", "我交出去的東西", "風險", "大小", "依據"];
-export const MAX_CHARS = 250, MAX_PEOPLE = 4, FOLLOWUP_CHARS = 80;
+export const MAX_CHARS = 350, MAX_PEOPLE = 4, FOLLOWUP_CHARS = 80;
 const VAGUE = ["持續關注", "視情況", "加強溝通", "確保品質", "配合各部門", "密切合作", "持續優化"];
 const DONE = new Set(["accepted", "accepted_with_notes"]), STUCK = new Set(["rejected", "blocked", "artifact_failed", "no_evidence", "transport_failed", "caller_timeout", "cancelled"]);
 
