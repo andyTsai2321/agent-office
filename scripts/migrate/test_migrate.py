@@ -48,7 +48,8 @@ try:
     for rel, text in {
         "workspace/MEMORY.md": "長期記憶", "workspace/USER.md": "老闆資料", "workspace/IDENTITY.md": "| 名字 | Jarvis |", "workspace/ROUTINE.md": "r",
         "workspace/memory/2026-11-07.md": "昨天", "workspace/self-improving/corrections.md": "### C1", "workspace/proactivity/a.md": "",
-        "workspace/AGENTS.md": "規則", "workspace/CLAUDE.md": "c", "workspace/SOUL.md": "s", "workspace/.claude/settings.json": "{}",
+        "workspace/AGENTS.md": "規則", "workspace/CLAUDE.md": "c", "workspace/SOUL.md": "s",
+        "scripts/tool-guard.py": "# guard", "scripts/blocked-domains.txt": "example.com\n", "scripts/other.sh": "x",
         "agents/dev-agent/IDENTITY.md": "- **Name:** Tom", "agents/dev-agent/MEMORY.md": "m", "agents/dev-agent/memory/2026-11-08.md": "內容Q7",
         "agents/dev-agent/self-improving/memory.md": "r", "agents/dev-agent/.claude/settings.json": "{}", "agents/dev-agent/.mcp.json": "{}",
         "agents/life-agent/IDENTITY.md": "- **Name:** Mia", "agents/life-agent/.playwright-mcp/shot.png": "png",
@@ -61,6 +62,9 @@ try:
         "dept": "#!/bin/bash", "family/x.md": "f", ".env": "SECRET=1", "workspace/.env.local": "K=1", "agents/dev-agent/key.pem": "k", "policies/p.md": "p",
     }.items():
         write(OLD, rel, text)
+    rold = os.path.realpath(OLD)
+    write(OLD, "workspace/.claude/settings.json", json.dumps({"permissions": {"deny": [f"Edit(/{rold}/workspace/MEMORY.md)", "WebFetch(domain:example.com)", f"Write(/{rold}/runtime/runs/**/ledger.jsonl)"], "allow": [f"Read({rold}/**)"]},
+                                                              "hooks": {"PreToolUse": [{"hooks": [{"command": f"python3 {rold}/scripts/tool-guard.py"}]}]}}))
     os.symlink("../../plugin/skills", os.path.join(OLD, "agents", "dev-agent", ".claude", "skills"))
     write(PROJ, "-x-agents-dev-agent/11111111-2222-3333-4444-555555555555.jsonl", "對話")   # projects 資料夾名稱照 cwd，下面改成真的 munge
     os.rename(os.path.join(PROJ, "-x-agents-dev-agent"), os.path.join(PROJ, migrate.munge(os.path.join(os.path.realpath(OLD), "agents", "dev-agent"))))
@@ -101,10 +105,47 @@ try:
     md = open(os.path.join(OUT, "plan.md"), encoding="utf-8").read()
     ok("plan.md 有 resume 接法、不搬的原因、要人工合併的", "claude --resume 11111111" in md and "## 不搬的" in md and "## 要人工合併的" in md)
     ok("plan.md 和 plan.json 都沒有檔案內容", not any(t in md + json.dumps(plan, ensure_ascii=False) for t in ["長期記憶", "老闆資料", "Q7", "SECRET=1", "Z9"]))
+    ok("F2：tool-guard 和封鎖清單列為人工合併，說明寫要接新版內建的 hook、清單放新家根目錄", E["scripts/tool-guard.py"]["action"] == "manual" and E["scripts/blocked-domains.txt"]["dst"] == "runtime/legacy/scripts/blocked-domains.txt"
+       and "blocked-domains.txt" in E["scripts/blocked-domains.txt"]["why"] and E["scripts/other.sh"]["action"] == "skip")
+    opr = plan["old_path_rules"]
+    ok("F3：列出 deny 裡寫著舊路徑的規則（2 條）、allow 和 hook 只算數量", len(opr) == 1 and len(opr[0]["deny"]) == 2 and opr[0]["allow_count"] == 1 and opr[0]["hooks_with_old_path"] == 1 and "WebFetch(domain:example.com)" not in opr[0]["deny"])
+    ok("F3：plan.md 寫要換成新家的路徑、settings 的說明也寫了", "合併時要換成" in md and "/jarvis-office/" in E["workspace/.claude/settings.json"]["why"])
     ok("目的地 git：每個要搬的檔都會被忽略", plan["git_not_ignored"] == [], plan["git_not_ignored"][:3])
 
-    # ---- apply ----
-    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply")
+    # ---- F1：apply 只照核准的清單；來源或規則檔變了就停 ----
+    ok("--apply 沒給 --plan：停", run("--from", OLD, "--to", NEW, "--out", OUT, "--apply")[0] == 2)
+    approved = os.path.join(OUT, "plan.json")
+    newf = write(OLD, "workspace/memory/2026-11-09.md", "新的一天")
+    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply", "--plan", approved)
+    ok("乾跑之後來源新增檔案：apply 停下來、列出差異、一個檔都沒複製", code == 2 and "新增：workspace/memory/2026-11-09.md" in err and not os.path.exists(os.path.join(NEW, "workspace", "memory")), err)
+    os.remove(newf)
+    p0 = os.path.join(OLD, "workspace", "MEMORY.md"); keep = open(p0, encoding="utf-8").read()
+    write(OLD, "workspace/MEMORY.md", keep + "改")
+    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply", "--plan", approved)
+    ok("乾跑之後來源內容改變：apply 停下來、列出差異", code == 2 and "內容改變：workspace/MEMORY.md" in err, err)
+    write(OLD, "workspace/MEMORY.md", keep)
+    os.remove(os.path.join(OLD, "workspace", "ROUTINE.md"))
+    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply", "--plan", approved)
+    ok("乾跑之後來源少了檔：apply 停下來", code == 2 and "不見了：workspace/ROUTINE.md" in err, err)
+    write(OLD, "workspace/ROUTINE.md", "r")
+    m2 = os.path.join(tmp, "map2.json"); mm = json.load(open(os.path.join(HERE, "migrate-map.json"), encoding="utf-8")); mm["rules"].insert(0, {"from": "workspace/memory", "action": "skip", "label": "x", "why": "x"})
+    json.dump(mm, open(m2, "w", encoding="utf-8"), ensure_ascii=False)
+    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--map", m2, "--apply", "--plan", approved)
+    ok("規則檔在乾跑之後改過：apply 停下來", code == 2 and "規則檔" in err, err)
+    other = os.path.join(tmp, "other"); os.makedirs(other)
+    code, err = run("--from", OLD, "--to", os.path.join(tmp, "other"), "--out", OUT, "--projects", PROJ, "--apply", "--plan", approved)
+    ok("核准的清單是別的目的地：停", code == 2 and "不一樣" in err, err)
+    # ---- F6：目的地裡的 symlink 不能把檔案帶到外面 ----
+    NEW3 = os.path.join(tmp, "new3"); shutil.copytree(NEW, NEW3, symlinks=True)
+    outside = os.path.join(tmp, "outside"); os.makedirs(outside); os.symlink(outside, os.path.join(NEW3, "local-skills"))
+    run("--from", OLD, "--to", NEW3, "--out", os.path.join(tmp, "out4"), "--projects", PROJ)
+    code, err = run("--from", OLD, "--to", NEW3, "--out", os.path.join(tmp, "out4"), "--projects", PROJ, "--apply", "--plan", os.path.join(tmp, "out4", "plan.json"))
+    ok("目的地的資料夾是指到外面的 symlink：apply 停下來、外面沒有被寫入", code == 2 and "真實路徑" in err and os.listdir(outside) == [], err)
+
+    # ---- apply（F1 的測試改過來源又改回去：內容一樣，mtime 不同 → 重新乾跑、重新核准） ----
+    run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ)
+    before_old = snapshot(OLD)
+    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply", "--plan", os.path.join(OUT, "plan.json"))
     ok("apply 成功", code == 0, err)
     ok("apply 不改來源", snapshot(OLD) == before_old)
     code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--verify")
@@ -123,14 +164,16 @@ try:
     code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--verify")
     ok("竄改一個目的地檔之後 verify 失敗", code == 1)
     # ---- 目的地已經有不同內容的檔：apply 停下來、不覆蓋 ----
-    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply")
+    code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply", "--plan", os.path.join(OUT, "plan.json"))
     ok("目的地已有內容不同的同名檔：apply 停下來", code == 2 and "不覆蓋" in err, err)
     # ---- 個人檔不會被 git 忽略的話：apply 擋下 ----
     NEW2 = os.path.join(tmp, "new2"); os.makedirs(NEW2); subprocess.run(["git", "init", "-q", NEW2], check=True)
-    code, err = run("--from", OLD, "--to", NEW2, "--out", os.path.join(tmp, "out2"), "--projects", PROJ, "--apply")
+    run("--from", OLD, "--to", NEW2, "--out", os.path.join(tmp, "out2"), "--projects", PROJ)
+    code, err = run("--from", OLD, "--to", NEW2, "--out", os.path.join(tmp, "out2"), "--projects", PROJ, "--apply", "--plan", os.path.join(tmp, "out2", "plan.json"))
     ok("目的地沒有忽略個人檔：apply 擋下", code == 2 and "不會被 git 忽略" in err, err)
     ok("被擋下時一個檔都沒複製", not os.path.exists(os.path.join(NEW2, "workspace")))
-    code, err = run("--from", OLD, "--to", os.path.join(tmp, "nogit"), "--out", os.path.join(tmp, "out3"), "--projects", PROJ, "--apply")
+    os.makedirs(os.path.join(tmp, "nogit")); run("--from", OLD, "--to", os.path.join(tmp, "nogit"), "--out", os.path.join(tmp, "out3"), "--projects", PROJ)
+    code, err = run("--from", OLD, "--to", os.path.join(tmp, "nogit"), "--out", os.path.join(tmp, "out3"), "--projects", PROJ, "--apply", "--plan", os.path.join(tmp, "out3", "plan.json"))
     ok("目的地不是 git repo：apply 擋下", code == 2 and "不是 git repo" in err, err)
     # ---- 路徑保護 ----
     ok("清單不能寫進來源", run("--from", OLD, "--to", NEW, "--out", os.path.join(OLD, "x"))[0] == 2)

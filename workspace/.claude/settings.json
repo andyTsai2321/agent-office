@@ -1,0 +1,16 @@
+{
+  "_說明": "封鎖網域的 hook（scripts/tool-guard.py，清單在 repo 根目錄的 blocked-domains.txt，預設是空的）。你自己的權限設定請放 settings.local.json。",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/../scripts/tool-guard.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

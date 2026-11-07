@@ -23,9 +23,15 @@ PATH_RULES = [
     (r"(^|/)\.playwright-mcp/", "瀏覽器截圖"),
     (r"(^|/)\.session-id$", "session id"),
     (r"(^|/)\.env", "環境變數（可能有金鑰）"),
+    (r"^blocked-domains\.txt$", "你的封鎖網域清單"),
     (r"\.(pem|key|p12)$", "金鑰檔"),
+    # 總經理資料夾和兩個範本部門：只有公開版本來就有的檔可以 commit（預設擋：USER.bak.md、self-improving.example/ 這類改名一律擋）
+    (r"^workspace/(?!(AGENTS|CLAUDE|HEARTBEAT|SOUL|TEAM|TOOLS)\.md$|\.claude/)", "總經理資料夾裡不是公開版範本的檔（可能是你的個人紀錄）"),
+    (r"^agents/(_template|cto)/(?!(AGENTS|CLAUDE|HEARTBEAT|IDENTITY|SOUL|TOOLS)\.md$|\.claude/)", "範本部門裡不是公開版範本的檔（可能是你的個人紀錄）"),
 ]
-EXAMPLE = re.compile(r"\.example(\.[a-z]+)?$")
+# 範本只有這幾個確切的位置可以 commit（review-B1 F4：原本任何 *.example.* 都放行，
+# workspace/memory/x.example.md、agents/<你的部門>/USER.example.md 這種改名就繞過去了）
+EXAMPLE = re.compile(r"^(workspace/[^/]+\.example\.md|agents/(_template|cto)/[^/]+\.example\.md|team\.example\.json|blocked-domains\.example\.txt)$")
 
 
 def luhn(digits):

@@ -48,6 +48,10 @@ try:
                       ("team.json", "team.json"), ("runtime/runs/r/ledger.json", "派工紀錄"), ("agents/cto/.mcp.json", "MCP"), (".env.local", "環境變數")]:
         r = commit(d, path)
         ok(f"擋下 {path}", r.returncode != 0 and why in r.stderr, r.stderr)
+    for path in ["workspace/memory/2026-11-08.example.md", "agents/sales/USER.example.md", "workspace/self-improving.example/x.md", "agents/sales/x.example.md",
+                 "runtime/runs/r.example.json", "workspace/memory/a.example.md", "workspace/USER.bak.md", "agents/cto/notes.md", "workspace/drafts/a.md"]:
+        r = commit(d, path)
+        ok(f"改名成 .example 也擋：{path}", r.returncode != 0, r.stderr)
     for path in ["workspace/USER.example.md", "agents/_template/MEMORY.example.md", "team.example.json", "agents/_template/AGENTS.md", "agents/cto/SOUL.md",
                  "skills/self-improving/memory.md", "dashboard/work.mjs"]:
         r = commit(d, path, "範本\n")

@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """搬家工具：從舊版（tmux＋dept 的私人版，例如 ~/Project/jarvis-office）把資料搬到 agent-office 的一份副本。
 
-  python3 scripts/migrate/migrate.py --from <舊資料夾> --to <新資料夾> --out <清單資料夾> [--map migrate-map.json] [--dry-run | --apply | --verify]
+  乾跑：  python3 scripts/migrate/migrate.py --from <舊資料夾> --to <新資料夾> --out <清單資料夾> [--home <新家的路徑>]
+  搬：    python3 scripts/migrate/migrate.py --from <舊資料夾> --to <新資料夾> --out <資料夾> --apply --plan <老闆看過的 plan.json>
+  驗證：  python3 scripts/migrate/migrate.py --from <舊資料夾> --to <新資料夾> --out <資料夾> --verify
 
 - --dry-run（預設）：只產生清單（plan.md 給人看、plan.json 給程式讀），寫在 --out；**來源和目的地的檔案一個都不寫**（--out 不能在這兩個資料夾裡）。
-- --apply：照規則複製。**只複製，不移動、不刪除來源**。複製前先檢查：目的地是 git repo、每個目的地檔案都被 git 忽略（個資不會進 git）、
-  目的地已經有同名檔而且內容不同、又不是公開版範本（*.example.*）的話，就停下來不覆蓋。複製完逐檔比對 SHA-256，寫 manifest.json。
+- --apply --plan <plan.json>：**只照老闆看過的那份清單複製**（review-B1 F1）。**只複製，不移動、不刪除來源**。複製前先檢查：
+  - 規則檔（migrate-map.json）在乾跑之後沒有改過；來源跟清單一模一樣（沒有新增、刪除、內容改變的檔）。有差異就停下來列出差異，重新乾跑、重新給老闆看。
+  - 每個目的地的真實路徑（realpath）都在新資料夾裡（不會經由 symlink 寫到外面）。
+  - 目的地是 git repo、每個目的地檔案都被 git 忽略（個資不會進 git）。
+  - 目的地已經有同名檔、內容不同、又不是公開版範本（init-local 複製出來、沒改過）的話，就停下來不覆蓋。
+  複製完逐檔比對 SHA-256，寫 manifest.json。
+  注意：舊版的 session 還開著的話，每天都會寫記憶，來源就會變。乾跑之前先關掉舊版所有 session，乾跑、核准、apply 一次做完。
 - --verify：照 manifest.json 重新算目的地的 SHA-256，不一致就 exit 1。
 
 任何模式都不讀、不印檔案內容（除了 .session-id 和 previous-sessions.txt 裡的 session id、舊辦公室名冊的名字和職稱），只處理路徑、大小、雜湊值。
@@ -208,16 +215,36 @@ def session_index(src, projects):
     return out
 
 
+# ---------- 設定裡寫死舊路徑的規則（review-B1 F3）：只輸出規則字串和數量，不輸出其他設定值 ----------
+def old_path_rules(src, entries):
+    out = []
+    for e in entries:
+        if e["action"] != "manual" or not e["src"].endswith("settings.json"):
+            continue
+        try:
+            with open(os.path.join(src, e["src"]), encoding="utf-8") as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            continue
+        perms = cfg.get("permissions") or {}
+        deny = [r for r in perms.get("deny", []) if isinstance(r, str) and src in r.replace("//", "/")]
+        allow = [r for r in perms.get("allow", []) if isinstance(r, str) and src in r.replace("//", "/")]
+        hooks = sum(json.dumps(h, ensure_ascii=False).count(src) for h in (cfg.get("hooks") or {}).values())
+        if deny or allow or hooks:
+            out.append({"file": e["src"], "deny": deny, "allow_count": len(allow), "hooks_with_old_path": hooks})
+    return out
+
+
 # ---------- 清單 ----------
-def build_plan(src, dst, mapf, projects):
+def build_plan(src, dst, mapf, projects, home=None):
     m = load_map(mapf)
     entries = walk(src, m)
     for e in entries:
         if e["action"] in ("copy", "legacy", "manual") and not e["src"].endswith("/"):
             e["sha256"] = sha256(os.path.join(src, e["src"]))
     team, on_disk, missing = team_from_old(src)
-    return {"from": src, "to": dst, "map": mapf, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "entries": entries, "notes": m.get("notes", []), "team": team, "team_check": {"agents_on_disk": on_disk, "not_in_roster": missing}, "sessions": session_index(src, projects)}
+    return {"from": src, "to": dst, "home": home or dst, "map": mapf, "map_sha256": sha256(mapf), "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "entries": entries, "notes": m.get("notes", []), "old_path_rules": old_path_rules(src, entries), "team": team, "team_check": {"agents_on_disk": on_disk, "not_in_roster": missing}, "sessions": session_index(src, projects)}
 
 
 def human(n):
@@ -253,8 +280,8 @@ def write_plan(plan, out):
     moving = [e["dst"] for e in E if e.get("dst")]
     not_ignored, is_repo = ignore_check(plan["to"], moving)
     plan["git_not_ignored"] = not_ignored
-    s, to = plan["sessions"], plan["to"]
-    L = [f"# 搬家清單（乾跑）", "", f"- 來源：`{plan['from']}`（只讀）", f"- 目的地：`{plan['to']}`", f"- 規則：`{os.path.relpath(plan['map'], plan['to']) if plan['map'].startswith(plan['to']) else plan['map']}`", f"- 產生時間：{plan['generated_at']}",
+    s, to = plan["sessions"], plan.get("home") or plan["to"]
+    L = [f"# 搬家清單（乾跑）", "", f"- 來源：`{plan['from']}`（只讀）", f"- 目的地：`{plan['to']}`" + (f"（新家是 `{to}`；指令和要換的路徑都用新家）" if to != plan["to"] else ""), f"- 規則：`{os.path.relpath(plan['map'], plan['to']) if plan['map'].startswith(plan['to']) else plan['map']}`", f"- 產生時間：{plan['generated_at']}",
          "- 這份清單只有路徑、數量、大小、雜湊值，沒有任何檔案內容。", "", "## 總計", "", "| 動作 | 檔案數 | 大小 |", "|---|---:|---:|"]
     names = {"copy": "複製（原樣）", "legacy": "複製到 runtime/legacy/（留查）", "manual": "要人工合併（先複製一份留查）", "skip": "不搬", "refused": "拒絕（安全）", "unmatched": "沒有規則（要先補）"}
     for a, (n, sz) in tot.items():
@@ -274,6 +301,14 @@ def write_plan(plan, out):
         if e["action"] == "manual":
             L.append(f"- `{e['src']}` → 先複製到 `{e['dst']}`：{e['why']}")
     team = plan["team"]; n_people = sum(len(d["people"]) for d in team["departments"])
+    opr = plan.get("old_path_rules") or []
+    if opr:
+        n_deny = sum(len(x["deny"]) for x in opr)
+        L += ["", f"### 設定裡寫著舊資料夾路徑的規則（{n_deny} 條 deny；合併時要換成 `{to}`）", "",
+              f"deny 照抄過去會保護到舊資料夾、新家反而沒保護。下面是含舊路徑的 deny 規則本身（其他設定值不列）；allow 和 hook 只列數量。", ""]
+        for x in opr:
+            L.append(f"- `{x['file']}`：deny {len(x['deny'])} 條、allow {x['allow_count']} 條、hook {x['hooks_with_old_path']} 處")
+            L += [f"  - `{r}`" for r in x["deny"]]
     L += ["", f"## 部門 → team.json（{n_people} 人，沿用舊的 id）", "", "| id | 名字 | 部門 | 職稱 |", "|---|---|---|---|"]
     for d in team["departments"]:
         for p in d["people"]:
@@ -301,7 +336,7 @@ def write_plan(plan, out):
     if plan.get("notes"):
         L += ["", "## 不在來源資料夾裡的（這支工具不碰）", ""] + [f"- {x}" for x in plan["notes"]]
     L += ["", f"- `runtime/previous-sessions.txt` 裡的舊 session：{len(s['previous'])} 個（id 在 plan.json 的 sessions.previous）。", "",
-          "## 接下來", "", "1. 老闆看過這份清單、說好之後，另外派工執行 `--apply`（只複製，不刪、不搬來源）。", "2. `--apply` 之後跑 `--verify`：每個檔案的 SHA-256 都要一致。", "3. 人工合併上面「要人工合併的」幾項（settings 的 deny 規則一定要帶）。", ""]
+          "## 接下來", "", f"1. 老闆看過這份清單、說好之後，另外派工執行 `--apply --plan <這份 plan.json>`（只照這份清單複製，不刪、不搬來源；來源或規則檔變了就會停下來）。", "2. `--apply` 之後跑 `--verify`：每個檔案的 SHA-256 都要一致。", "3. 人工合併上面「要人工合併的」幾項（settings 的 deny 規則一定要帶）。", ""]
     with open(os.path.join(out, "plan.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(L))
     with open(os.path.join(out, "plan.json"), "w", encoding="utf-8") as f:
@@ -310,17 +345,34 @@ def write_plan(plan, out):
 
 
 # ---------- apply／verify ----------
-def apply(plan, out):
+def diff_plans(approved, current):
+    """核准的清單 vs 現在重新算的：會搬的項目有沒有新增、刪除、雜湊或目的地改變；回傳差異的文字（空的＝一樣）"""
+    key = lambda P: {e["src"]: (e["action"], e.get("dst"), e.get("sha256"), e["size"]) for e in P["entries"]}
+    a, c = key(approved), key(current)
+    out = [f"新增：{k}" for k in sorted(c.keys() - a.keys())] + [f"不見了：{k}" for k in sorted(a.keys() - c.keys())]
+    out += [f"{'內容改變' if a[k][2] != c[k][2] or a[k][3] != c[k][3] else '規則改變'}：{k}" for k in sorted(a.keys() & c.keys()) if a[k] != c[k]]
+    return out
+
+
+def apply(plan, out, current):
     src, dst = plan["from"], plan["to"]
+    diffs = diff_plans(plan, current)
+    if diffs:
+        raise Stop(f"來源跟核准的清單不一樣（{len(diffs)} 處）：\n  " + "\n  ".join(diffs[:20]) + ("\n  …" if len(diffs) > 20 else "") + "\n重新乾跑、重新給老闆看過，再用新的 plan.json apply")
     if not os.path.isdir(os.path.join(dst, ".git")):
         raise Stop("目的地不是 git repo：沒辦法確認個資不會進 git，停下來")
     E = [e for e in plan["entries"] if e.get("dst") and not e["src"].endswith("/")]
     if any(e["action"] == "unmatched" for e in plan["entries"]):
         raise Stop("有檔案沒有對應的規則：先補 migrate-map.json")
     gen = os.path.join(out, "team.generated.json")
+    os.makedirs(out, exist_ok=True)
     with open(gen, "w", encoding="utf-8") as f:
         json.dump(plan["team"], f, ensure_ascii=False, indent=2); f.write("\n")
     E.append({"src": None, "abs": gen, "dst": "team.json", "action": "generated", "sha256": sha256(gen), "size": os.path.getsize(gen)})
+    root = os.path.realpath(dst)
+    outside = [e["dst"] for e in E if not os.path.realpath(os.path.join(dst, e["dst"])).startswith(root + os.sep)]   # review-B1 F6：symlink 不能把檔案帶到新資料夾外面
+    if outside:
+        raise Stop(f"有 {len(outside)} 個目的地的真實路徑不在新資料夾裡（例如 {outside[0]}，可能經過 symlink）：停下來")
     bad, _ = ignore_check(dst, [e["dst"] for e in E])
     if bad:
         raise Stop(f"有 {len(bad)} 個目的地檔案不會被 git 忽略（例如 {bad[0]}）：個資可能進 git，停下來")
@@ -328,8 +380,8 @@ def apply(plan, out):
     for e in E:
         t = os.path.join(dst, e["dst"])
         if os.path.exists(t) and sha256(t) != e["sha256"]:
-            root, ext = os.path.splitext(t)
-            example = root + ".example" + ext
+            root_, ext = os.path.splitext(t)
+            example = root_ + ".example" + ext
             if not (os.path.exists(example) and sha256(example) == sha256(t)):   # 目的地只是範本（init-local 複製出來、沒改過）才可以蓋過去
                 conflicts.append(e["dst"])
     if conflicts:
@@ -339,7 +391,7 @@ def apply(plan, out):
         s = e.get("abs") or os.path.join(src, e["src"])
         t = os.path.join(dst, e["dst"])
         if sha256(s) != e["sha256"]:
-            raise Stop(f"來源在清單產生之後改過了：{e['src']}（重新乾跑一次）")
+            raise Stop(f"來源跟核准的清單不一樣：{e['src']}（重新乾跑一次）")
         os.makedirs(os.path.dirname(t), exist_ok=True)
         shutil.copy2(s, t)
         h = sha256(t)
@@ -347,7 +399,7 @@ def apply(plan, out):
             raise Stop(f"複製後雜湊不一致：{e['dst']}")
         manifest.append({"src": e["src"] or os.path.relpath(s, dst), "dst": e["dst"], "size": e["size"], "sha256": h, "action": e["action"]})
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
-        json.dump({"from": src, "to": dst, "applied_at": datetime.now().astimezone().isoformat(timespec="seconds"), "files": manifest}, f, ensure_ascii=False, indent=1)
+        json.dump({"from": src, "to": dst, "plan_generated_at": plan["generated_at"], "applied_at": datetime.now().astimezone().isoformat(timespec="seconds"), "files": manifest}, f, ensure_ascii=False, indent=1)
     return len(manifest)
 
 
@@ -369,6 +421,8 @@ def main(argv=None):
     p.add_argument("--map", default=os.path.join(HERE, "migrate-map.json"))
     p.add_argument("--out", required=True, help="清單、manifest 寫在哪（不能在來源裡；乾跑時也不能在目的地裡）")
     p.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"), help="Claude 的對話紀錄資料夾（只讀檔名和大小）")
+    p.add_argument("--plan", help="--apply 用：老闆看過、核准的 plan.json")
+    p.add_argument("--home", help="新家的路徑（只用在清單裡的指令和「要換成的路徑」；預設＝--to）")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true")
     g.add_argument("--apply", action="store_true")
@@ -386,14 +440,25 @@ def main(argv=None):
         files, bad = verify(dst, out)
         print(f"verify：{len(files)} 個檔案，不一致 {len(bad)} 個" + (f"（例如 {bad[0]}）" if bad else ""))
         return 1 if bad else 0
-    plan = build_plan(src, dst, os.path.realpath(a.map), os.path.realpath(a.projects))
+    mapf = os.path.realpath(a.map)
+    if a.apply:
+        if not a.plan:
+            raise Stop("--apply 一定要給 --plan <老闆看過的 plan.json>：只照核准的清單搬")
+        with open(a.plan, encoding="utf-8") as f:
+            approved = json.load(f)
+        if os.path.realpath(approved.get("from", "")) != src or os.path.realpath(approved.get("to", "")) != dst:
+            raise Stop(f"核准的清單是 {approved.get('from')} → {approved.get('to')}，跟這次的來源、目的地不一樣")
+        if approved.get("map_sha256") != sha256(mapf):
+            raise Stop("規則檔（migrate-map.json）在乾跑之後改過了：重新乾跑、重新給老闆看")
+        current = build_plan(src, dst, mapf, os.path.realpath(a.projects), approved.get("home"))
+        n = apply(approved, out, current)
+        print(f"apply：照核准的清單複製了 {n} 個檔，雜湊全部一致；manifest：{os.path.join(out, 'manifest.json')}")
+        return 0
+    plan = build_plan(src, dst, mapf, os.path.realpath(a.projects), os.path.realpath(os.path.expanduser(a.home)) if a.home else None)
     tot = write_plan(plan, out)
     print(f"清單：{os.path.join(out, 'plan.md')}")
     for k, (n, s) in tot.items():
         print(f"  {k}: {n:,} 個檔，{human(s)}")
-    if a.apply:
-        n = apply(plan, out)
-        print(f"apply：複製了 {n} 個檔，雜湊全部一致；manifest：{os.path.join(out, 'manifest.json')}")
     return 0
 
 

@@ -100,7 +100,7 @@
       "to": "runtime/legacy/workspace/.claude/settings.json",
       "action": "manual",
       "label": "總經理：權限設定（要人工合併）",
-      "why": "deny 規則（含封鎖的網域）一定要帶進新版；desktop-lock、dept 的 hook 捨棄；tool-guard 要 Bert 審"
+      "why": "deny 規則（含封鎖的網域）一定要帶進新版；desktop-lock、dept 的 hook 捨棄；tool-guard 改用新版內建的（見「封鎖網域的 hook」）；deny 裡寫著舊資料夾絕對路徑（/jarvis-office/）的規則，要改成新家的路徑，不然保護的是舊資料夾（清單下面有列出是哪幾條）"
     },
     {
       "from": "workspace/CLAUDE.md",
@@ -140,7 +140,7 @@
       "to": "runtime/legacy/agents/{1}/settings.json",
       "action": "manual",
       "label": "部門：權限設定（要人工合併）",
-      "why": "deny 規則（含封鎖的網域）要帶進新版；裡面的 hook 指到舊路徑，不能原樣用"
+      "why": "deny 規則（含封鎖的網域）要帶進新版；裡面的 hook 指到舊路徑，不能原樣用：tool-guard 改用新版內建的（部門範本已接好）；deny 裡寫著舊資料夾絕對路徑（/jarvis-office/）的規則，要改成新家的路徑，不然保護的是舊資料夾（清單下面有列出是哪幾條）"
     },
     {
       "from": "agents/*/.claude",
@@ -236,7 +236,7 @@
       "to": "runtime/legacy/root-settings.json",
       "action": "manual",
       "label": "根目錄設定（要人工合併）",
-      "why": "看有沒有新版要保留的設定"
+      "why": "看有沒有新版要保留的設定；deny 裡寫著舊資料夾絕對路徑（/jarvis-office/）的規則，要改成新家的路徑，不然保護的是舊資料夾（清單下面有列出是哪幾條）"
     },
     {
       "from": "policies",
@@ -256,6 +256,20 @@
       "action": "skip",
       "label": "程式：用公開版的",
       "why": "新版用公開版的辦公室畫面"
+    },
+    {
+      "from": "scripts/tool-guard.py",
+      "to": "runtime/legacy/scripts/tool-guard.py",
+      "action": "manual",
+      "label": "封鎖網域的 hook（要人工合併）",
+      "why": "新版已內建 scripts/tool-guard.py，hook 用相對路徑接在 workspace 和部門的 .claude/settings.json；舊的留查。舊版多的 MCP 白名單要不要補，Bert 審過再決定"
+    },
+    {
+      "from": "scripts/blocked-domains.txt",
+      "to": "runtime/legacy/scripts/blocked-domains.txt",
+      "action": "manual",
+      "label": "封鎖網域的 hook（要人工合併）",
+      "why": "把這份的網域原樣複製進新家根目錄的 blocked-domains.txt（不進 git），新版的 tool-guard 就會開始擋；搬完用 curl 試一個封鎖網域，要被擋下"
     },
     {
       "from": "scripts",

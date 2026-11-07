@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 n=0
-for ex in workspace/*.example.md agents/*/*.example.md team.example.json; do
+for ex in workspace/*.example.md agents/*/*.example.md team.example.json blocked-domains.example.txt; do
   [ -e "$ex" ] || continue
   real="${ex/.example/}"
   if [ ! -e "$real" ]; then cp "$ex" "$real"; n=$((n + 1)); echo "建立 $real"; fi

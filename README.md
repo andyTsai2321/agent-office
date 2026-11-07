@@ -119,10 +119,32 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 | 你自己建的部門整個資料夾 `agents/<id>/` | `agents/_template/`、`agents/cto/`（它們的 `USER`／`MEMORY`／`NOW` 也是 `*.example.md`） |
 | 每天的記憶 `memory/`、自我改進 `self-improving/`、`NOW.md`、`HANDOVER.md` | — |
 | 派工紀錄和產出 `runtime/`、`.mcp.json`、`.env*`、`local-skills/` | — |
+| 封鎖網域清單 `blocked-domains.txt` | `blocked-domains.example.txt` |
 
 - **pre-commit 防護**：`scripts/init-local.sh` 會設定 `git config core.hooksPath .githooks`。之後每次 commit，`scripts/git-guard.py` 會檢查這次要 commit 的檔案：路徑是上表的個人檔、或新增的內容像身分證字號、信用卡號、`chat_id`、API key、GitHub token、私鑰，就擋下來（不會把內容印出來）。
 - `.gitignore` 擋不住 `git add -f` 和以前就被追蹤的檔案；pre-commit 擋得住。
 - 要把整個 repo 公開之前，再用 gitleaks 掃一次**整個 git 歷史**。
+
+## 封鎖網域（選用）
+
+有些網站不准用程式存取（例如服務條款禁止爬蟲的平台）。把網域寫進 repo 根目錄的 `blocked-domains.txt`（一行一個，子網域自動算進去；這個檔不進 git，預設是空的＝什麼都不擋）：
+
+- `scripts/tool-guard.py` 會在每次工具呼叫前檢查：`WebFetch` 的網址、Playwright 這類 MCP 工具、`curl`／`python`／`node` 這類網路指令裡出現封鎖網域，就擋下來。
+- 已經接在 `workspace/.claude/settings.json` 和部門範本的 `.claude/settings.json`（用相對路徑，資料夾搬到哪都有效）。**這次升級之前就建好的部門**，請把 `agents/_template/.claude/settings.json` 複製到那個部門的 `.claude/` 裡。
+- 這是工具層的一道防線，不是安全邊界。很重要的封鎖，請同時在 settings 的 `permissions.deny` 加 `WebFetch(domain:<網域>)`。
+
+## 從舊版升級
+
+這一版把你填過的檔改成範本（`*.example.*`），真正的檔案改成不進 git。**直接 `git pull` 有兩個風險**：你改過的 `USER.md` 這類檔會讓 pull 中止；或者你曾經把個人內容 commit 進去，pull 之後內容會跑進被追蹤的範本。照這三步做：
+
+1. **先備份這 9 個檔**（存在的才備份）：`workspace/USER.md`、`workspace/MEMORY.md`、`workspace/IDENTITY.md`、`team.json`，以及 `agents/_template/`、`agents/cto/` 裡的 `USER.md`、`MEMORY.md`、`NOW.md`（共 6 個；沒改過的範本可以不備份）。
+   ```bash
+   mkdir -p ~/office-backup && for f in workspace/USER.md workspace/MEMORY.md workspace/IDENTITY.md team.json agents/_template/USER.md agents/_template/MEMORY.md agents/_template/NOW.md agents/cto/USER.md agents/cto/MEMORY.md agents/cto/NOW.md; do [ -e "$f" ] && mkdir -p ~/office-backup/"$(dirname "$f")" && cp "$f" ~/office-backup/"$f"; done
+   ```
+2. **把這些檔還原成 repo 裡的版本，再 pull**：`git checkout -- <上面的檔>`（沒被追蹤的不用），然後 `git pull`。
+3. **跑 `bash scripts/init-local.sh`，再把備份蓋回去**：`cp -R ~/office-backup/. .`。確認 `git status` 看不到這些檔（它們現在不進 git），最後刪掉 `~/office-backup`。
+
+你自己建的部門資料夾（`agents/<id>/`）不受影響；要用封鎖網域的話，照上一節把 settings 複製過去。
 
 ## 檔案在哪
 
@@ -132,7 +154,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 | `workspace/USER.md` | 關於你，第一次訪談時填好（範本 `USER.example.md`；不進 git） |
 | `agents/_template/` | 部門範本（`CLAUDE.md`，加上 SOUL、IDENTITY、AGENTS、USER、TOOLS、HEARTBEAT、MEMORY） |
 | `team.json` | 部門名單；Atlas 派工和辦公室畫面都讀這份（範本 `team.example.json`；不進 git） |
-| `scripts/` | `init-local.sh`（第一次設定）、`git-guard.py`（pre-commit 個資防護）、`migrate/`（從舊版搬資料） |
+| `scripts/` | `init-local.sh`（第一次設定）、`git-guard.py`（pre-commit 個資防護）、`tool-guard.py`（封鎖網域）、`migrate/`（從舊版搬資料） |
 | `skills/` | `agent-dispatch`（派工流程和帳本工具 `ledger.py`）、`summarize`、`self-improving`（被老闆糾正就記下來，同類第 2 次寫成規則；每週一報告）。各 session 透過 `.claude/skills` 連到這裡 |
 | `templates/` | 開發完成報告、審查報告的範本 |
 | `dashboard/` | 辦公室畫面 |
@@ -143,7 +165,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-python3 scripts/test_git_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 
