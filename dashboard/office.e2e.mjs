@@ -96,25 +96,25 @@ try {
     await p.close();
   });
 
-  await ac("超過 12 人：多出來的不入座（6 組桌子 × 2），頁面不崩", async () => {
-    writeTeam(team([2, 2, 2, 2, 2, 2, 1]));
+  await ac("超過 20 人：多出來的不入座（R6 上限 20），頁面不崩", async () => {
+    writeTeam(team([4, 4, 4, 4, 4, 1]));
     const p = await open();
-    assert.equal((await ids(p)).length, 14);
-    assert.ok(!(await ids(p)).includes("p6-0"));
+    assert.equal((await ids(p)).length, 22);
+    assert.ok(!(await ids(p)).includes("p5-0"));
     await p.close();
   });
 
-  await ac("主管室：前 3 個 \"office\": true 的人（CTO 等）各坐一間玻璃主管室、不佔部門座位；第 4 個標 office 的照常坐部門區；375／1280 名牌不重疊", async () => {
-    const t = team([1, 1, 1, 1]);
+  await ac("獨立辦公室：前 4 個 \"office\": true 的人（CTO 等）各坐一間北牆玻璃辦公室、不佔桌島座位；第 5 個標 office 的照常坐桌島；375／1280 名牌不重疊", async () => {
+    const t = team([1, 1, 1, 1, 1]);
     t.departments.unshift({ name: "技術長室", people: [{ ...person("cto", "Theo", "CTO", "技術選型、架構決策"), office: true }] });
-    for (const d of [1, 2, 3]) t.departments[d].people[0].office = true;   // 再 3 個標 office：主管室只有 3 間，第 4 個（p2-0）坐部門區
+    for (const d of [1, 2, 3, 4]) t.departments[d].people[0].office = true;   // 再 4 個標 office：辦公室只有 4 間，第 5 個（p3-0）坐桌島
     writeTeam(t);
     for (const w of [375, 1280]) {
       const p = await open("", w, w === 375 ? 812 : 800);
-      assert.deepEqual(await ids(p), ["atlas", "cto", "owner", "p0-0", "p1-0", "p2-0", "p3-0"]);
-      const r = await p.evaluate(() => { const { AGENTS: A, PLAN } = window.office, roomAt = ([x, z]) => PLAN.rooms.find(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
-        return ["cto", "p0-0", "p1-0", "p2-0", "p3-0"].map(id => [id, !!A[id].office, roomAt(A[id].home)?.kind]).concat([["role", A.cto.role]]); });
-      assert.deepEqual(r, [["cto", true, "exec"], ["p0-0", true, "exec"], ["p1-0", true, "exec"], ["p2-0", false, "dept"], ["p3-0", false, "dept"], ["role", "技術長室"]]);
+      assert.deepEqual(await ids(p), ["atlas", "cto", "owner", "p0-0", "p1-0", "p2-0", "p3-0", "p4-0"]);
+      const r = await p.evaluate(() => { const { AGENTS: A, PLAN } = window.office;
+        return ["cto", "p0-0", "p1-0", "p2-0", "p3-0", "p4-0"].map(id => [id, !!A[id].office, PLAN.people[id].room.replace(/-.*|[A-H]$/, "")]).concat([["role", A.cto.role]]); });
+      assert.deepEqual(r, [["cto", true, "exec"], ["p0-0", true, "exec"], ["p1-0", true, "exec"], ["p2-0", true, "exec"], ["p3-0", false, "island"], ["p4-0", false, "island"], ["role", "技術長室"]]);
       assert.deepEqual((await overlaps(p)).out, [], `${w}px 名牌重疊`);
       if (SHOTS && w === 1280) await p.screenshot({ path: path.join(SHOTS, "office-cto.png") });
       await p.close();
@@ -180,14 +180,20 @@ try {
     await p.close();
   });
 
-  for (const [w, h] of [[375, 812], [1280, 800], [2560, 1440]]) for (const q of ["", "?demo"]) await ac(`P 版面 ${q ? "示範隊伍" : "0 人"} 在 ${w}px：主管亭、部門區、會議室、閱覽角都在；名牌和房間標示不重疊`, async () => {
-    writeTeam({ departments: [] });
+  const T15 = { departments: [{ name: "開發部", people: [person("d1", "Dana"), person("d2", "Eli"), person("d3", "Fay"), person("d4", "Gus")] }, { name: "產品部", people: [person("q1", "Hal"), person("q2", "Ida"), person("q3", "Jon")] },
+    { name: "設計部", people: [person("s1", "Kat"), person("s2", "Lou")] }, { name: "行銷部", people: [person("m1", "Max"), person("m2", "Nia")] }, { name: "行政部", people: [person("a1", "Ola")] },
+    { name: "技術長室", people: [{ ...person("cto", "Theo", "CTO"), office: true }] }, { name: "財務室", people: [{ ...person("fin", "Pia", "CFO"), office: true }] }, { name: "法務室", people: [{ ...person("law", "Quin", "Counsel"), office: true }] }] };
+  for (const [w, h] of [[375, 812], [1280, 800], [2560, 1440]]) for (const [label, q, t] of [["0 人", "", { departments: [] }], ["示範隊伍", "?demo", { departments: [] }], ["15 人", "", T15]]) await ac(`R6 版面 ${label} 在 ${w}px：桌島、北牆辦公室、會議室、茶水間、閱覽角都在；座位碼唯一；名牌和房間標示不重疊`, async () => {
+    writeTeam(t);
     const p = await open(q, w, h);
     if (q) await p.waitForTimeout(1500);
-    const r = await p.evaluate(() => ({ rooms: window.office.PLAN.rooms.map(r => r.kind), tags: [...document.querySelectorAll(".room-tag")].map(e => e.textContent) }));
-    assert.ok(["cafe", "meet", "lib"].every(k => r.rooms.includes(k)) && r.tags.includes("主管亭"), JSON.stringify(r));
+    const r = await p.evaluate(() => { const L = window.office.PLAN; return { rooms: L.rooms.map(r => r.kind), islands: L.islands.length, seats: L.seats.map(s => s.code), people: Object.keys(L.people).length,
+      tags: [...document.querySelectorAll(".room-tag")].map(e => e.textContent) }; });
+    assert.ok(["cafe", "meet", "lib", "lounge", "games"].every(k => r.rooms.includes(k)) && r.rooms.filter(k => k === "exec" || k === "spare").length === 4 && r.tags.some(t => t.startsWith("桌島 A")), JSON.stringify(r));
+    assert.equal(new Set(r.seats).size, r.seats.length, "座位碼重複");
+    if (label === "15 人") assert.equal(r.people, 15);
     assert.deepEqual((await overlaps(p)).out, []);
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `office-${q ? "demo" : "empty"}-${w}.png`) });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `office-${label === "0 人" ? "empty" : label === "15 人" ? "15" : "demo"}-${w}.png`) });
     await p.close();
   });
 
