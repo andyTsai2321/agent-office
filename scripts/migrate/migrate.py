@@ -326,9 +326,9 @@ def write_plan(plan, out):
     if j.get("current_session_id"):
         fi = j.get("found_in")
         sz = os.path.getsize(os.path.join(fi, j["current_session_id"] + ".jsonl")) if fi else 0
-        L.append(f"| 總經理（tmux） | `{j['current_session_id']}` | {1 if fi else 0} | {human(sz) if fi else '找不到'} | {('在 `' + os.path.basename(fi) + '`') if fi else '—'} | `cd {plan['to']}/workspace && claude --resume {j['current_session_id']}` |")
+        L.append(f"| 總經理（tmux） | `{j['current_session_id']}` | {1 if fi else 0} | {human(sz) if fi else '找不到'} | {('在 `' + os.path.basename(fi) + '`') if fi else '—'} | `cd {to}/workspace && claude --resume {j['current_session_id']}` |")
     if jf:
-        L.append(f"| 總經理（Desktop） | 見 plan.json | {len(jf)} | {human(sum(f['size'] for f in jf))} | {max(f['last'] for f in jf)} | `cd {plan['to']}/workspace && claude --resume <id>` |")
+        L.append(f"| 總經理（Desktop） | 見 plan.json | {len(jf)} | {human(sum(f['size'] for f in jf))} | {max(f['last'] for f in jf)} | `cd {to}/workspace && claude --resume <id>` |")
     for d, v in s["depts"].items():
         fs = v["jsonl_files"]
         sid = v["current_session_id"]

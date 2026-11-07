@@ -103,6 +103,9 @@ try:
        S["depts"]["dev-agent"]["current_session_id"] == "11111111-2222-3333-4444-555555555555" and len(S["depts"]["dev-agent"]["jsonl_files"]) == 1
        and S["depts"]["life-agent"]["current_session_id"] is None and S["gm"]["current_session_id"].startswith("aaaaaaaa") and S["previous"][0]["session_id"].startswith("bbbbbbbb"))
     md = open(os.path.join(OUT, "plan.md"), encoding="utf-8").read()
+    run("--from", OLD, "--to", NEW, "--out", os.path.join(tmp, "outh"), "--projects", PROJ, "--home", "/new/home")
+    mdh = open(os.path.join(tmp, "outh", "plan.md"), encoding="utf-8").read()
+    ok("--home：每一條接回指令都用新家的路徑、不用暫時的目的地", "cd /new/home/workspace && claude --resume aaaaaaaa" in mdh and "cd /new/home/agents/dev-agent" in mdh and f"cd {NEW}" not in mdh and "合併時要換成 `/new/home`" in mdh)
     ok("plan.md 有 resume 接法、不搬的原因、要人工合併的", "claude --resume 11111111" in md and "## 不搬的" in md and "## 要人工合併的" in md)
     ok("plan.md 和 plan.json 都沒有檔案內容", not any(t in md + json.dumps(plan, ensure_ascii=False) for t in ["長期記憶", "老闆資料", "Q7", "SECRET=1", "Z9"]))
     ok("F2：tool-guard 和封鎖清單列為人工合併，說明寫要接新版內建的 hook、清單放新家根目錄", E["scripts/tool-guard.py"]["action"] == "manual" and E["scripts/blocked-domains.txt"]["dst"] == "runtime/legacy/scripts/blocked-domains.txt"
