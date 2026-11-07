@@ -53,7 +53,7 @@ try:
         "agents/dev-agent/self-improving/memory.md": "r", "agents/dev-agent/.claude/settings.json": "{}", "agents/dev-agent/.mcp.json": "{}",
         "agents/life-agent/IDENTITY.md": "- **Name:** Mia", "agents/life-agent/.playwright-mcp/shot.png": "png",
         "agents/dev-agent/.session-id": "11111111-2222-3333-4444-555555555555\n", ".session-id": "aaaaaaaa-2222-3333-4444-555555555555\n",
-        "runtime/runs/r1/ledger.jsonl": "{}", "runtime/runs/r1/artifacts/a.md": "a", "runtime/depts/dev-agent/x.json": "{}", "runtime/logs/l.log": "l",
+        "runtime/runs/r1/ledger.jsonl": "{}", "runtime/runs/r1/artifacts/中文 報告#1.md": "z", "runtime/runs/r1/artifacts/repo/.git/HEAD": "ref", "runtime/runs/r1/artifacts/repo/main.py": "p", "runtime/runs/r1/artifacts/a.md": "a", "runtime/depts/dev-agent/x.json": "{}", "runtime/logs/l.log": "l",
         "runtime/previous-sessions.txt": "2026-10-25T11:59:20 bbbbbbbb-2222-3333-4444-555555555555\n", "runtime/backups/b.tgz": "b" * 100,
         "plugin/agents/dev-agent.md": "---\nname: dev-agent\ndescription: 開發部。實作功能\n---\n", "plugin/skills/summarize/SKILL.md": "s", "plugin/skills/extra-skill/SKILL.md": "e",
         "dashboard/index.html": 'dev: { name: "Tom", role: "開發部", title: "Software Engineer", m: "T", color: "#8b5cf6", home: [0, 0], model: "male-a", type: "dev-agent" },\n'
@@ -86,6 +86,8 @@ try:
     ok("記憶原樣搬", E["workspace/memory/2026-11-07.md"]["dst"] == "workspace/memory/2026-11-07.md" and E["agents/dev-agent/memory/2026-11-08.md"]["action"] == "copy")
     ok("workspace/AGENTS.md → AGENTS.local.md（人工合併）", E["workspace/AGENTS.md"]["action"] == "manual" and E["workspace/AGENTS.md"]["dst"] == "workspace/AGENTS.local.md")
     ok("settings → legacy、人工合併", E["agents/dev-agent/.claude/settings.json"]["action"] == "manual")
+    ok("中文、空白、# 的路徑也正確判斷為被 git 忽略", E["runtime/runs/r1/artifacts/中文 報告#1.md"]["action"] == "copy" and "runtime/runs/r1/artifacts/中文 報告#1.md" not in plan["git_not_ignored"])
+    ok("產出裡夾帶的 .git 內部檔拒絕、那個 repo 的工作檔照搬", E["runtime/runs/r1/artifacts/repo/.git/HEAD"]["action"] == "refused" and E["runtime/runs/r1/artifacts/repo/main.py"]["action"] == "copy")
     ok(".env、.pem 一律拒絕", all(E[k]["action"] == "refused" for k in [".env", "workspace/.env.local", "agents/dev-agent/key.pem"]))
     ok("backups、playwright 截圖、dept、family 不搬，而且有原因", all(E[k]["action"] == "skip" and E[k]["why"] for k in ["runtime/backups/", "agents/life-agent/.playwright-mcp/shot.png", "dept", "family/x.md"]))
     ok("symlink 不複製", E["agents/dev-agent/.claude/skills"]["action"] == "skip")

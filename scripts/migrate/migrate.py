@@ -59,8 +59,10 @@ def match(rule, segs):
 def classify(rel, m):
     segs = rel.split("/")
     name = segs[-1]
-    if any(fnmatch.fnmatchcase(s, pat) for s in segs for pat in m["refuse"]) or ".git" in segs[:-1] and segs[0] != ".git":
-        return {"action": "refused", "label": "拒絕（安全）", "why": "金鑰、憑證、.env 這類檔案一律不搬"}
+    if ".git" in segs[:-1] and segs[0] != ".git":
+        return {"action": "refused", "label": "拒絕：別的 repo 的 .git 內部檔", "why": "產出裡夾帶的 git repo 內部檔（.git/）一律不搬；那個 repo 的工作檔照搬"}
+    if any(fnmatch.fnmatchcase(s, pat) for s in segs for pat in m["refuse"]):
+        return {"action": "refused", "label": "拒絕：可能有金鑰", "why": "金鑰、憑證、.env 這類檔案一律不搬"}
     for r in m["rules"]:
         caps = match(r, segs)
         if caps is None:
@@ -229,8 +231,9 @@ def ignore_check(dst, rels):
     """哪些目的地路徑「不會」被新資料夾的 git 忽略（會被 commit 的）；新資料夾不是 git repo 就全部回傳"""
     if not os.path.isdir(os.path.join(dst, ".git")):
         return list(rels), False
-    r = subprocess.run(["git", "-C", dst, "check-ignore", "--no-index", "--stdin"], input="\n".join(rels), capture_output=True, text=True)
-    ignored = set(r.stdout.splitlines())
+    # -z：中文、空白、# 這類路徑 git 預設會加引號跳脫，用 NUL 分隔才對得上
+    r = subprocess.run(["git", "-C", dst, "check-ignore", "--no-index", "--stdin", "-z"], input="\0".join(rels) + "\0", capture_output=True, text=True)
+    ignored = set(p for p in r.stdout.split("\0") if p)
     return [p for p in rels if p not in ignored], True
 
 
