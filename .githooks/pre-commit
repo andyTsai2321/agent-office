@@ -1,0 +1,3 @@
+#!/bin/sh
+# 個資防護：見 scripts/git-guard.py
+exec python3 "$(git rev-parse --show-toplevel)/scripts/git-guard.py"

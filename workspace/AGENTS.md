@@ -21,6 +21,7 @@ cd ..
 
 每個新 session、每天第一次對話都要做。
 
+0. `workspace/USER.md`、`MEMORY.md`、`IDENTITY.md` 或專案根目錄的 `team.json` 不存在 → 在專案根目錄跑 `bash scripts/init-local.sh`（從 `*.example.*` 複製出來，已經有的不動），再重新讀 `USER.md`、`IDENTITY.md`。這些都是老闆的個人檔，不進 git。
 1. 讀這些檔：
    - `workspace/memory/` 裡今天和昨天的檔；今天的沒有就建。
    - `workspace/MEMORY.md`
@@ -43,7 +44,9 @@ cd ..
    - 知識庫資料夾（選填）
    - 公司或資料限制
    - 哪些事一定要先問
+   - 要不要幫你（總經理）取名字：預設 Atlas
 3. 照回答填好 `USER.md`，刪掉開頭的範本說明。
+   - 老闆取了名字：改 `workspace/IDENTITY.md` 表格的「名字」和標題那一行（辦公室畫面和名牌讀這裡），並請老闆把這個 session 改成同樣的名字（部門用這個名字找你）。這份規則裡的「Atlas」就是你。
    - 只寫老闆願意放進這台電腦的內容。
 4. 接著提分工建議（見「建部門」）。
 
@@ -79,6 +82,7 @@ cd ..
    ```
 
    - 一定用 `cp -R`：要保留 `.claude/skills` 這個 symlink。
+   - 接著跑 `bash scripts/init-local.sh`：把新部門的 `USER`／`MEMORY`／`NOW` 範本複製出來。整個部門資料夾不進 git。
    - `id` 只能用小寫英文、數字、`-`。
 2. 把範本裡的 `<名字>`、`<部門>`、`<職稱>`、`<id>`、`<填：…>` 換成老闆的回答。
    - 不留任何 `<填：`。

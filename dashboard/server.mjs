@@ -157,6 +157,14 @@ function tailRecords(file, bytes = 256 * 1024) {
 // 跟著 session 檔讀新增的行：Atlas 一份，每個部門各一份（部門以自己的工作區為 cwd，紀錄在另一個 projects 資料夾）
 // 部門名單：Atlas 建部門時寫進 <專案根目錄>/team.json；每次輪詢重讀，新部門不用重開 server
 const TEAM_FILE = process.env.OFFICE_TEAM_FILE || path.join(ROOT, "team.json");   // 測試用：指到 fixture
+// 總經理的名字：workspace/IDENTITY.md 表格的「名字」那一列（使用者自己取；沒有就讀範本，再沒有就是 Atlas）
+const IDENTITY_FILE = process.env.OFFICE_IDENTITY_FILE || path.join(ROOT, "workspace", "IDENTITY.md");
+export function gmName(file = IDENTITY_FILE) {
+  for (const f of [file, file.replace(/\.md$/, ".example.md")]) {
+    try { const m = fs.readFileSync(f, "utf8").match(/^\|\s*名字\s*\|\s*([^|\n]{1,24}?)\s*\|/m); if (m && !/^<填/.test(m[1])) return m[1].replace(/[<>&"]/g, ""); } catch {}
+  }
+  return "Atlas";
+}
 export function readTeam() {
   // 壞掉的 team.json（語法錯、departments 不是陣列、裡面混了 null）一律當成「沒有部門」或略過那一筆，不讓頁面跟著壞
   try { const d = JSON.parse(fs.readFileSync(TEAM_FILE, "utf8")).departments; return Array.isArray(d) ? d.filter(x => x && typeof x === "object") : []; } catch { return []; }
@@ -239,7 +247,7 @@ export const server = http.createServer((req, res) => {
   }
   if (req.url === "/team.json") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(JSON.stringify({ departments: readTeam() }));
+    return res.end(JSON.stringify({ departments: readTeam(), gm: { name: gmName() } }));
   }
   if (req.url === "/ctx") {   // 每個部門目前 session 的 context（K）；沒有 session 是 null。資訊卡打開時才讀
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -258,7 +266,7 @@ export const server = http.createServer((req, res) => {
       sessions[d] = { at: fs.statSync(f).mtimeMs, ctxK: ctxK(recs), direct: directTurns(recs, now) };
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    try { return res.end(JSON.stringify(officeData({ runtime: RUNTIME, agentsDir: path.join(ROOT, "agents"), ids: deptIds(), sessions, now }))); }
+    try { return res.end(JSON.stringify(officeData({ runtime: RUNTIME, agentsDir: path.join(ROOT, "agents"), ids: deptIds(), sessions, now, gm: gmName() }))); }
     catch (e) { return res.end(JSON.stringify({ error: String(e.message || e), people: {}, shelf: [] })); }
   }
   if (req.url === "/api/meeting") {   // 最新一場會議（meeting.mjs 寫的 meeting/ 加上帳本）：狀態、主持人、誰在發言、transcript、計畫

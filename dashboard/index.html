@@ -305,7 +305,12 @@ const DEMO_TEAM = [
   { name: "技術長室", people: [{ id: "cto", name: "Theo", title: "CTO", does: "技術選型、架構決策、寫 ADR", office: true }] },
 ];
 const teamOf = t => Array.isArray(t?.departments) ? t.departments.filter(d => d && typeof d === "object") : [];
-const TEAM = DEMO ? DEMO_TEAM : await fetch("/team.json").then(r => r.json()).then(teamOf).catch(() => []);
+const TEAM_JSON = DEMO ? { departments: DEMO_TEAM } : await fetch("/team.json").then(r => r.json()).catch(() => ({}));
+const TEAM = teamOf(TEAM_JSON);
+// 總經理的名字：使用者在 workspace/IDENTITY.md 自己取（server 從那裡讀），預設 Atlas。程式裡的 id 一律是 "atlas"，畫面上的字都用 GM
+const GM = String(TEAM_JSON?.gm?.name || "Atlas").replace(/[<>&"`$\\]/g, "").slice(0, 24) || "Atlas";
+AGENTS.atlas.name = GM; AGENTS.atlas.m = [...GM][0].toUpperCase();
+document.querySelector("#meetPanel .ph span").textContent = `只能看；批准在對話裡跟 ${GM} 說`;
 // 熱更新：Atlas 建好或刪掉部門後（team.json 改了），3 秒內重新載入頁面，不用手動重新整理
 if (!DEMO) { const sig = JSON.stringify(TEAM); setInterval(() => fetch("/team.json").then(r => r.json()).then(t => { if (JSON.stringify(teamOf(t)) !== sig) location.reload(); }).catch(() => {}), 3000); }
 const LOOKS = ["male-a", "female-b", "male-c", "female-c", "male-f", "female-e", "female-f", "male-e", "female-d", "female-a", "male-b"];
@@ -926,7 +931,7 @@ function ev(type, id, text, isTool, ts) {
 }
 function chat(who, html) {
   const box = document.getElementById("chat"), m = document.createElement("div");
-  m.className = "msg " + who; m.innerHTML = who === "bot" ? `<div class="who">Atlas</div>${html}` : html;
+  m.className = "msg " + who; m.innerHTML = who === "bot" ? `<div class="who">${GM}</div>${html}` : html;
   box.appendChild(m); box.scrollTop = box.scrollHeight;
 }
 function renderTeam() {
@@ -1000,7 +1005,7 @@ async function scenario(rid) {
   const w = ms => sleep(ms, rid);
   await w(800);
   hubPing = 1.2; stats.tasks++;
-  chat("me", "Atlas，我想做一個 App 的 landing page，用來收候補名單");
+  chat("me", `${GM}，我想做一個 App 的 landing page，用來收候補名單`);
   ev("UserPromptSubmit", "you", "Desktop：做一個收候補名單的 landing page");
   status("atlas", "thinking", "理解需求"); room("atlas", true); say("atlas", "收到，先看看之前有沒有相關紀錄");
   await w(2000);
@@ -1020,7 +1025,7 @@ async function scenario(rid) {
   say("atlas", "派工前先跟你確認 5 個關鍵資料");
   chat("bot", "派工前先確認 5 件事：<ol><li>App 名稱</li><li>目標客群優先順序</li><li>名單誘因</li><li>要用什麼做</li><li>收哪些欄位</li></ol>");
   ev("Stop", "atlas", "回覆你，等待你的答案");
-  toast("Atlas 回應了", "需要你確認 5 件事");
+  toast(`${GM} 回應了`, "需要你確認 5 件事");
   await w(4200);
 
   hubPing = 1.2;
@@ -1056,7 +1061,7 @@ async function scenario(rid) {
   hush("admin"); room("library", false);
   await go("admin", "home", rid);
   say("admin", "標題 A：「把會議變短，把專注變長」");
-  status("product", "done", "已交回調研結果"); say("product", "調研完成，已交給 Atlas");
+  status("product", "done", "已交回調研結果"); say("product", `調研完成，已交給 ${GM}`);
   ev("SubagentStop", "product", "完成：5 個範例的結構比較");
   room("product", false);
   await w(1600);
@@ -1087,7 +1092,7 @@ async function scenario(rid) {
   status("atlas", "done", "已回報"); emote("atlas", "thumbs"); say("atlas", "全部完成，已回報給你");
   chat("bot", "完成了 ✅ 落地頁在 localhost:3000。用的是文案 A，表單只收 Email。要我把這次的決定記進知識庫嗎？");
   ev("Stop", "atlas", "回覆你：任務完成");
-  toast("Atlas 回報了", "落地頁完成，等你看"); room("atlas", false);
+  toast(`${GM} 回報了`, "落地頁完成，等你看"); room("atlas", false);
   await w(5000);
   for (const id in AGENTS) { hush(id); status(id, "idle", "—"); }
   await w(2500);
@@ -1229,7 +1234,7 @@ const CHATS = [
   ["週末有什麼計畫？", "把 side project 收尾", "做完記得給我看"],
   ["這份 spec 寫得好清楚", "驗收標準也列好了，很好做"],
   ["要不要打一局桌球？", "等我這輪交卷再說"],
-  ["老闆今天好像很忙", "Atlas 會幫忙排好的"],
+  ["老闆今天好像很忙", `${GM} 會幫忙排好的`],
   ["今天的記憶檔寫了嗎？", "開工前就建好了", "不愧是你"],
   ["最近在讀什麼？", "在看怎麼寫好的驗收標準"],
   ["好想下班", "才下午三點耶"],
@@ -1271,7 +1276,7 @@ function setWait(v) {
   el.textContent = v === "perm" ? "⏳ 等你批准權限" : v ? "💬 等你回覆" : "";
 }
 function setOnline(on) {
-  if (!on) { status("atlas", "offline", "Atlas 沒有在跑"); hush("atlas"); }
+  if (!on) { status("atlas", "offline", `${GM} 沒有在跑`); hush("atlas"); }
   else if (state.atlas.s === "offline") status("atlas", "idle", "—");
 }
 
@@ -1284,7 +1289,7 @@ const zoneOf = id => AGENTS[id].zone || id;
 const staffRoom = (who, on) => room(zoneOf(who), on || staff.some(id => zoneOf(id) === zoneOf(who) && deptBusy.has(id)));
 function finish(who, ts, fx, ok = true) {
   status(who, ok ? "done" : "idle", ok ? "已交回結果" : "這次沒交出結果");
-  ev("SubagentStop", who, ok ? "完成，已交回 Atlas" : "結束但沒交出結果，Atlas 會處理", false, ts);
+  ev("SubagentStop", who, ok ? `完成，已交回 ${GM}` : `結束但沒交出結果，${GM} 會處理`, false, ts);
   if (fx) { staffRoom(who, false); hush(who); if (ok) emote(who, "thumbs"); }
 }
 function startWork(who, desc, ts, fx) {
@@ -1324,8 +1329,8 @@ function renderCard() {
   }
   const recent = stats.thoughts.filter(x => x.id === id).slice(0, 4);   // 已經轉義過的文字
   if (recent.length) parts.push(`<div><h4>最近動態</h4><ul>${recent.map(r => `<li>${r.tool ? `<b>${r.tool}</b> ` : ""}${r.text}</li>`).join("")}</ul></div>`);
-  if (a.type) parts.push(`<div><h4>跟 ${esc(a.name)} 說話</h4>點 Desktop 側欄的 <b>${esc(a.name)}｜${esc(a.role)}</b> 直接打字；這件事 Atlas 不會追蹤。</div>`);
-  else if (id === "atlas") parts.push(`<div><h4>交辦</h4>在 Desktop 的 <b>Atlas</b> session 打字。</div>`);
+  if (a.type) parts.push(`<div><h4>跟 ${esc(a.name)} 說話</h4>點 Desktop 側欄的 <b>${esc(a.name)}｜${esc(a.role)}</b> 直接打字；這件事 ${GM} 不會追蹤。</div>`);
+  else if (id === "atlas") parts.push(`<div><h4>交辦</h4>在 Desktop 的 <b>${GM}</b> session 打字。</div>`);
   $("pBody").innerHTML = parts.join("");
 }
 $("pClose").onclick = closeCard;
@@ -1385,7 +1390,7 @@ function onLive(e, replay) {
     case "reply":
       chat("bot", esc(e.text).replace(/\n/g, "<br>"));
       ev("Reply", "atlas", "回覆：" + esc(short(e.text, 60)), false, e.ts);
-      if (fx) { toast("Atlas 回應了", short(e.text, 40)); moveTo("atlas", "home"); emote("atlas", "wave"); say("atlas", esc(short(e.text, 70))); }
+      if (fx) { toast(`${GM} 回應了`, short(e.text, 40)); moveTo("atlas", "home"); emote("atlas", "wave"); say("atlas", esc(short(e.text, 70))); }
       break;
     case "text": if (fx) say("atlas", esc(e.text)); break;
     case "dispatch":   // 臨時 sub-agent（部門工作走 ./dept，見 dept_busy）
@@ -1445,7 +1450,7 @@ const DEMO_INFO = (() => {
   const M = (key, icon, label, ...reasons) => ({ key, icon, label, reasons });
   return { people: {
     dev: P({ kind: "work", text: "T3 首頁表單" }, 1, M("smooth", "😊", "順", R(1, "一次就過：登入頁"), R(3, "一次就過：API 文件")), { month: 9, tasks: 6, direct: 3, peers: [{ id: "qa", n: 4 }, { id: "product", n: 2 }] }),
-    qa: P({ kind: "wait", text: "等 Atlas 驗收 T5" }, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 5, tasks: 5, direct: 0, peers: [{ id: "dev", n: 4 }] }),
+    qa: P({ kind: "wait", text: `等 ${GM} 驗收 T5` }, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 5, tasks: 5, direct: 0, peers: [{ id: "dev", n: 4 }] }),
     product: P({ kind: "blocked", text: "卡住 T2：等你決定定價" }, 1, M("stuck", "😣", "卡", R(1, "卡住（blocked）：定價頁（等你決定定價）"), R(4, "被糾正：規格少了驗收標準")), { month: 7, tasks: 5, direct: 2, peers: [{ id: "dev", n: 2 }, { id: "design", n: 2 }] }),
     design: P({ kind: "work", text: "T4 首頁視覺" }, 3, M("tired", "🥱", "累", R(0, "手上 3 件沒交：T4、T6、T7")), { month: 6, tasks: 6, direct: 0, peers: [{ id: "product", n: 2 }] }),
     mkt: P(null, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 2, tasks: 2, direct: 0, peers: [] }, false),
@@ -1596,10 +1601,10 @@ function drawMeetScreen() {
 const roleCls = { 開場: "open", 發言: "say", 追問: "ask", 整理: "sum", 老闆: "boss" };
 function renderMeet() {
   const el = document.getElementById("meetBody");
-  if (!MEETING) { el.innerHTML = "<p>目前沒有會議。跟 Atlas 說「開會：<目標>」就會開一場（可以指定誰主持）。</p>"; return; }
+  if (!MEETING) { el.innerHTML = `<p>目前沒有會議。跟 ${GM} 說「開會：<目標>」就會開一場（可以指定誰主持）。</p>`; return; }
   const M = MEETING, total = M.lines.reduce((n, l) => n + (l.tokens?.total || 0), 0);
   const ppl = M.people.map(p => `${esc(whoName(p.id))}${p.speaking ? "（發言中）" : p.state === "submitted" || p.state === "accepted" ? "（已發言）" : ""}`).join("、");
-  const plan = M.plan ? `<div><h4>計畫${M.plan.approved ? "（已批准）" : "（等你批准：在對話裡跟 Atlas 說）"}</h4><ul>${M.plan.tasks.map(t => {
+  const plan = M.plan ? `<div><h4>計畫${M.plan.approved ? "（已批准）" : `（等你批准：在對話裡跟 ${GM} 說）`}</h4><ul>${M.plan.tasks.map(t => {
     const n = M.plan.next, st = n.done.some(x => x.id === t.id) ? "✓ 完成" : n.running.some(x => x.id === t.id) ? "進行中" : n.stuck.some(x => x.id === t.id) ? "卡住" : n.ready.some(x => x.id === t.id) ? "可以派" : t.depends_on.length ? `等 ${t.depends_on.join("、")}` : "等批准";
     return `<li><b>${esc(t.id)}</b> ${esc(t.title)} · ${esc(whoName(t.owner))} · <span class="k">${esc(st)}</span></li>`; }).join("")}</ul></div>` : "";
   el.innerHTML = `<div><h4>目標</h4>${esc(M.goal)}</div><div><h4>主持人 · 狀態</h4>${esc(M.host === "owner" ? "你" : whoName(M.host))} · ${esc(M.status)}</div><div><h4>參與者</h4>${ppl}</div>
