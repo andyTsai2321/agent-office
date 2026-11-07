@@ -24,10 +24,11 @@ PATH_RULES = [
     (r"(^|/)\.session-id$", "session id"),
     (r"(^|/)\.env", "環境變數（可能有金鑰）"),
     (r"^blocked-domains\.txt$", "你的封鎖網域清單"),
+    (r"(^|/)\.claude/settings\.local\.json$", "你自己的 Claude 權限設定（settings.local.json）"),
     (r"\.(pem|key|p12)$", "金鑰檔"),
     # 總經理資料夾和兩個範本部門：只有公開版本來就有的檔可以 commit（預設擋：USER.bak.md、self-improving.example/ 這類改名一律擋）
-    (r"^workspace/(?!(AGENTS|CLAUDE|HEARTBEAT|SOUL|TEAM|TOOLS)\.md$|\.claude/)", "總經理資料夾裡不是公開版範本的檔（可能是你的個人紀錄）"),
-    (r"^agents/(_template|cto)/(?!(AGENTS|CLAUDE|HEARTBEAT|IDENTITY|SOUL|TOOLS)\.md$|\.claude/)", "範本部門裡不是公開版範本的檔（可能是你的個人紀錄）"),
+    (r"^workspace/(?!(AGENTS|CLAUDE|HEARTBEAT|SOUL|TEAM|TOOLS)\.md$|\.claude/(settings\.json|launch\.json|skills|agents/meeting-speaker\.md)$)", "總經理資料夾裡不是公開版範本的檔（可能是你的個人紀錄）"),
+    (r"^agents/(_template|cto)/(?!(AGENTS|CLAUDE|HEARTBEAT|IDENTITY|SOUL|TOOLS)\.md$|\.claude/(settings\.json|skills)$)", "範本部門裡不是公開版範本的檔（可能是你的個人紀錄）"),
 ]
 # 範本只有這幾個確切的位置可以 commit（review-B1 F4：原本任何 *.example.* 都放行，
 # workspace/memory/x.example.md、agents/<你的部門>/USER.example.md 這種改名就繞過去了）

@@ -120,6 +120,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 | 每天的記憶 `memory/`、自我改進 `self-improving/`、`NOW.md`、`HANDOVER.md` | — |
 | 派工紀錄和產出 `runtime/`、`.mcp.json`、`.env*`、`local-skills/` | — |
 | 封鎖網域清單 `blocked-domains.txt` | `blocked-domains.example.txt` |
+| 你自己的 Claude 權限設定 `.claude/settings.local.json`（任何資料夾） | 公開版的 `.claude/settings.json`（只接 tool-guard） |
 
 - **pre-commit 防護**：`scripts/init-local.sh` 會設定 `git config core.hooksPath .githooks`。之後每次 commit，`scripts/git-guard.py` 會檢查這次要 commit 的檔案：路徑是上表的個人檔、或新增的內容像身分證字號、信用卡號、`chat_id`、API key、GitHub token、私鑰，就擋下來（不會把內容印出來）。
 - `.gitignore` 擋不住 `git add -f` 和以前就被追蹤的檔案；pre-commit 擋得住。
@@ -130,7 +131,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 有些網站不准用程式存取（例如服務條款禁止爬蟲的平台）。把網域寫進 repo 根目錄的 `blocked-domains.txt`（一行一個，子網域自動算進去；這個檔不進 git，預設是空的＝什麼都不擋）：
 
 - `scripts/tool-guard.py` 會在每次工具呼叫前檢查：`WebFetch` 的網址、Playwright 這類 MCP 工具、`curl`／`python`／`node` 這類網路指令裡出現封鎖網域，就擋下來。
-- 已經接在 `workspace/.claude/settings.json` 和部門範本的 `.claude/settings.json`（用相對路徑，資料夾搬到哪都有效）。**這次升級之前就建好的部門**，請把 `agents/_template/.claude/settings.json` 複製到那個部門的 `.claude/` 裡。
+- 已經接在 `workspace/.claude/settings.json` 和部門範本的 `.claude/settings.json`：hook 用 `git rev-parse` 找 repo 根目錄，所以資料夾搬到哪、session 開在哪一層都找得到。**找不到 `scripts/tool-guard.py` 時不會把所有工具都擋住**，只會在每次工具呼叫顯示一行「tool-guard 找不到…這次沒有檢查封鎖網域」；看到這行就要修。取捨：hook 壞掉時寧可讓 session 還能用、但看得到警告，所以重要的封鎖要再加一道 `permissions.deny`（見最後一點）。**這次升級之前就建好的部門**，請把 `agents/_template/.claude/settings.json` 複製到那個部門的 `.claude/` 裡。
 - 這是工具層的一道防線，不是安全邊界。很重要的封鎖，請同時在 settings 的 `permissions.deny` 加 `WebFetch(domain:<網域>)`。
 
 ## 從舊版升級
@@ -141,7 +142,16 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
    ```bash
    mkdir -p ~/office-backup && for f in workspace/USER.md workspace/MEMORY.md workspace/IDENTITY.md team.json agents/_template/USER.md agents/_template/MEMORY.md agents/_template/NOW.md agents/cto/USER.md agents/cto/MEMORY.md agents/cto/NOW.md; do [ -e "$f" ] && mkdir -p ~/office-backup/"$(dirname "$f")" && cp "$f" ~/office-backup/"$f"; done
    ```
-2. **把這些檔還原成 repo 裡的版本，再 pull**：`git checkout -- <上面的檔>`（沒被追蹤的不用），然後 `git pull`。
+2. **把這些檔還原成「你改之前」的範本版本，commit，再 pull**。用 `git merge-base` 找到你跟上游分開的那一版（不管你有沒有把個人內容 commit 進去，那一版都還是範本）：
+   ```bash
+   git fetch origin
+   base=$(git merge-base HEAD origin/main)
+   for f in workspace/USER.md workspace/MEMORY.md workspace/IDENTITY.md team.json agents/_template/USER.md agents/_template/MEMORY.md agents/_template/NOW.md agents/cto/USER.md agents/cto/MEMORY.md agents/cto/NOW.md; do git cat-file -e "$base:$f" 2>/dev/null && git checkout "$base" -- "$f"; done
+   git commit -m "還原範本（個人內容已備份）" || true   # 沒有東西可以 commit 就略過
+   git pull
+   ```
+   - 只有沒 commit 的修改：這一步等於把修改丟掉（已經備份了）。
+   - 曾經把個人內容 commit 進去：這一步把範本還原回來，pull 之後個人內容就不會跑進 `*.example.md`。**舊的個人內容還留在你本機的 git 歷史裡**：不要把這個分支推到公開的地方；要清掉的話，用 `git filter-repo` 這類工具改寫歷史。
 3. **跑 `bash scripts/init-local.sh`，再把備份蓋回去**：`cp -R ~/office-backup/. .`。確認 `git status` 看不到這些檔（它們現在不進 git），最後刪掉 `~/office-backup`。
 
 你自己建的部門資料夾（`agents/<id>/`）不受影響；要用封鎖網域的話，照上一節把 settings 複製過去。

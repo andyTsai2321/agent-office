@@ -336,7 +336,7 @@ def write_plan(plan, out):
     if plan.get("notes"):
         L += ["", "## 不在來源資料夾裡的（這支工具不碰）", ""] + [f"- {x}" for x in plan["notes"]]
     L += ["", f"- `runtime/previous-sessions.txt` 裡的舊 session：{len(s['previous'])} 個（id 在 plan.json 的 sessions.previous）。", "",
-          "## 接下來", "", f"1. 老闆看過這份清單、說好之後，另外派工執行 `--apply --plan <這份 plan.json>`（只照這份清單複製，不刪、不搬來源；來源或規則檔變了就會停下來）。", "2. `--apply` 之後跑 `--verify`：每個檔案的 SHA-256 都要一致。", "3. 人工合併上面「要人工合併的」幾項（settings 的 deny 規則一定要帶）。", ""]
+          "## 接下來", "", f"1. 老闆看過這份清單、說好之後，另外派工執行 `--apply --plan <這份 plan.json>`（只照這份清單複製，不刪、不搬來源；要搬的檔或規則檔變了就會停下來）。apply 也會幫 {len(dept_ids(plan))} 個部門放好新版 `.claude/settings.json`（接 tool-guard）和 `.claude/skills` 連結。", "2. `--apply` 之後跑 `--verify`：每個檔案的 SHA-256 都要一致；總經理和每個部門的 settings.json 都接了 tool-guard；blocked-domains.txt 有網域，而且模擬的 curl 會被擋下（不會真的連線）。全部打勾才算搬完。**不要用真的連線去試封鎖網域。**", "3. 人工合併上面「要人工合併的」幾項（settings 的 deny 規則一定要帶）。", ""]
     with open(os.path.join(out, "plan.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(L))
     with open(os.path.join(out, "plan.json"), "w", encoding="utf-8") as f:
@@ -347,7 +347,8 @@ def write_plan(plan, out):
 # ---------- apply／verify ----------
 def diff_plans(approved, current):
     """核准的清單 vs 現在重新算的：會搬的項目有沒有新增、刪除、雜湊或目的地改變；回傳差異的文字（空的＝一樣）"""
-    key = lambda P: {e["src"]: (e["action"], e.get("dst"), e.get("sha256"), e["size"]) for e in P["entries"]}
+    MOVE = ("copy", "legacy", "manual")   # review-B2 G4：不搬的（skip、refused、只算數量的 .git、backups）變了不影響搬家
+    key = lambda P: {e["src"]: (e["action"], e.get("dst"), e.get("sha256"), e["size"]) for e in P["entries"] if e["action"] in MOVE}
     a, c = key(approved), key(current)
     out = [f"新增：{k}" for k in sorted(c.keys() - a.keys())] + [f"不見了：{k}" for k in sorted(a.keys() - c.keys())]
     out += [f"{'內容改變' if a[k][2] != c[k][2] or a[k][3] != c[k][3] else '規則改變'}：{k}" for k in sorted(a.keys() & c.keys()) if a[k] != c[k]]
@@ -369,6 +370,11 @@ def apply(plan, out, current):
     with open(gen, "w", encoding="utf-8") as f:
         json.dump(plan["team"], f, ensure_ascii=False, indent=2); f.write("\n")
     E.append({"src": None, "abs": gen, "dst": "team.json", "action": "generated", "sha256": sha256(gen), "size": os.path.getsize(gen)})
+    # review-B2 G2：搬過去的部門要接上新版內建的 tool-guard（舊的 .claude 只搬到 legacy）。用新家自己的部門範本 settings.json
+    tpl = os.path.join(dst, "agents", "_template", ".claude", "settings.json")
+    depts = dept_ids(plan)
+    for d in (depts if os.path.isfile(tpl) else []):
+        E.append({"src": None, "abs": tpl, "dst": f"agents/{d}/.claude/settings.json", "action": "generated", "sha256": sha256(tpl), "size": os.path.getsize(tpl)})
     root = os.path.realpath(dst)
     outside = [e["dst"] for e in E if not os.path.realpath(os.path.join(dst, e["dst"])).startswith(root + os.sep)]   # review-B1 F6：symlink 不能把檔案帶到新資料夾外面
     if outside:
@@ -376,6 +382,8 @@ def apply(plan, out, current):
     bad, _ = ignore_check(dst, [e["dst"] for e in E])
     if bad:
         raise Stop(f"有 {len(bad)} 個目的地檔案不會被 git 忽略（例如 {bad[0]}）：個資可能進 git，停下來")
+    if depts and not os.path.isfile(tpl):
+        raise Stop("新家沒有 agents/_template/.claude/settings.json：沒辦法幫部門接上 tool-guard，停下來")
     conflicts = []
     for e in E:
         t = os.path.join(dst, e["dst"])
@@ -398,9 +406,42 @@ def apply(plan, out, current):
         if h != e["sha256"]:
             raise Stop(f"複製後雜湊不一致：{e['dst']}")
         manifest.append({"src": e["src"] or os.path.relpath(s, dst), "dst": e["dst"], "size": e["size"], "sha256": h, "action": e["action"]})
+    for d in depts:   # .claude/skills 連結（跟部門範本一樣指到 repo 的 skills/）
+        link = os.path.join(dst, "agents", d, ".claude", "skills")
+        if not os.path.lexists(link):
+            os.symlink(os.path.join("..", "..", "..", "skills"), link)
+        manifest.append({"src": None, "dst": f"agents/{d}/.claude/skills", "size": 0, "sha256": None, "action": "symlink", "link": os.readlink(link)})
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
-        json.dump({"from": src, "to": dst, "plan_generated_at": plan["generated_at"], "applied_at": datetime.now().astimezone().isoformat(timespec="seconds"), "files": manifest}, f, ensure_ascii=False, indent=1)
+        json.dump({"from": src, "to": dst, "depts": depts, "plan_generated_at": plan["generated_at"], "applied_at": datetime.now().astimezone().isoformat(timespec="seconds"), "files": manifest}, f, ensure_ascii=False, indent=1)
     return len(manifest)
+
+
+def dept_ids(plan):
+    """搬過去的部門 id：會複製到 agents/<id>/ 的（範本和現成的 CTO 不算）"""
+    return sorted({e["dst"].split("/")[1] for e in plan["entries"] if e.get("dst", "").startswith("agents/") and e["action"] == "copy" and e["dst"].split("/")[1] not in ("_template", "cto")})
+
+
+def guard_checks(dst, depts):
+    """review-B2 G2：tool-guard 有沒有真的接上、封鎖清單有沒有生效。用模擬的工具呼叫檢查（不連網），不印出網域"""
+    out = []
+    for where in ["workspace"] + [f"agents/{d}" for d in depts]:
+        try:
+            with open(os.path.join(dst, where, ".claude", "settings.json"), encoding="utf-8") as f:
+                cmds = [h.get("command", "") for g in json.load(f).get("hooks", {}).get("PreToolUse", []) for h in g.get("hooks", [])]
+            out.append((f"{where}：PreToolUse 接了 tool-guard", any("tool-guard.py" in c for c in cmds)))
+        except (OSError, ValueError):
+            out.append((f"{where}：PreToolUse 接了 tool-guard（沒有 .claude/settings.json）", False))
+    lst = os.path.join(dst, "blocked-domains.txt")
+    try:
+        doms = [l.split("#")[0].strip() for l in open(lst, encoding="utf-8") if l.split("#")[0].strip()]
+    except OSError:
+        doms = []
+    out.append((f"blocked-domains.txt 有 {len(doms)} 個網域", bool(doms)))
+    if doms:
+        call = json.dumps({"tool_name": "Bash", "tool_input": {"command": f"curl -sI https://{doms[0]}/"}})
+        r = subprocess.run([sys.executable, os.path.join(dst, "scripts", "tool-guard.py")], input=call, capture_output=True, text=True)
+        out.append(("模擬的 curl 封鎖網域會被 tool-guard 擋下（exit 2，沒有真的連線）", r.returncode == 2))
+    return out
 
 
 def verify(dst, out):
@@ -409,9 +450,12 @@ def verify(dst, out):
     bad = []
     for e in man["files"]:
         t = os.path.join(dst, e["dst"])
-        if not os.path.exists(t) or sha256(t) != e["sha256"]:
+        if e["action"] == "symlink":
+            if not os.path.islink(t) or os.readlink(t) != e["link"]:
+                bad.append(e["dst"])
+        elif not os.path.exists(t) or sha256(t) != e["sha256"]:
             bad.append(e["dst"])
-    return man["files"], bad
+    return man["files"], bad, guard_checks(dst, man.get("depts", []))
 
 
 def main(argv=None):
@@ -437,9 +481,11 @@ def main(argv=None):
     if not a.apply and not a.verify and (out == dst or out.startswith(dst + os.sep)):
         raise Stop("乾跑不寫目的地：--out 要放在新資料夾以外")
     if a.verify:
-        files, bad = verify(dst, out)
+        files, bad, checks = verify(dst, out)
         print(f"verify：{len(files)} 個檔案，不一致 {len(bad)} 個" + (f"（例如 {bad[0]}）" if bad else ""))
-        return 1 if bad else 0
+        for name, good in checks:
+            print(f"  {'✓' if good else '✗'} {name}")
+        return 1 if bad or not all(g for _, g in checks) else 0
     mapf = os.path.realpath(a.map)
     if a.apply:
         if not a.plan:

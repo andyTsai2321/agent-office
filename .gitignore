@@ -26,6 +26,7 @@ agents/*/
 !agents/_template/
 !agents/cto/
 local-skills/
+**/.claude/settings.local.json
 **/.mcp.json
 **/.playwright-mcp/
 .env*

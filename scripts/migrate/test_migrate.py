@@ -72,9 +72,13 @@ try:
     os.makedirs(NEW)
     subprocess.run(["git", "init", "-q", NEW], check=True)
     shutil.copy(os.path.join(ROOT, ".gitignore"), NEW)
-    for rel in ["workspace/USER.example.md", "workspace/MEMORY.example.md", "workspace/IDENTITY.example.md", "team.example.json", "scripts/init-local.sh"]:
+    for rel in ["workspace/USER.example.md", "workspace/MEMORY.example.md", "workspace/IDENTITY.example.md", "team.example.json", "scripts/init-local.sh",
+                "blocked-domains.example.txt", "scripts/tool-guard.py", "workspace/.claude/settings.json", "agents/_template/.claude/settings.json"]:
         os.makedirs(os.path.dirname(os.path.join(NEW, rel)), exist_ok=True); shutil.copy(os.path.join(ROOT, rel), os.path.join(NEW, rel))
+    os.makedirs(os.path.join(NEW, "skills"))
     subprocess.run(["bash", os.path.join(NEW, "scripts", "init-local.sh")], check=True, capture_output=True)
+    for c in (["add", "-A"], ["-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "--no-verify", "-m", "public files"]):   # 跟真的 clone 一樣：公開版的檔已經在 git 裡
+        subprocess.run(["git", "-C", NEW, *c], check=True, capture_output=True)
     m = migrate.load_map(os.path.join(HERE, "migrate-map.json"))
 
     before_old, before_new = snapshot(OLD), snapshot(NEW)
@@ -108,8 +112,9 @@ try:
     ok("--home：每一條接回指令都用新家的路徑、不用暫時的目的地", "cd /new/home/workspace && claude --resume aaaaaaaa" in mdh and "cd /new/home/agents/dev-agent" in mdh and f"cd {NEW}" not in mdh and "合併時要換成 `/new/home`" in mdh)
     ok("plan.md 有 resume 接法、不搬的原因、要人工合併的", "claude --resume 11111111" in md and "## 不搬的" in md and "## 要人工合併的" in md)
     ok("plan.md 和 plan.json 都沒有檔案內容", not any(t in md + json.dumps(plan, ensure_ascii=False) for t in ["長期記憶", "老闆資料", "Q7", "SECRET=1", "Z9"]))
-    ok("F2：tool-guard 和封鎖清單列為人工合併，說明寫要接新版內建的 hook、清單放新家根目錄", E["scripts/tool-guard.py"]["action"] == "manual" and E["scripts/blocked-domains.txt"]["dst"] == "runtime/legacy/scripts/blocked-domains.txt"
-       and "blocked-domains.txt" in E["scripts/blocked-domains.txt"]["why"] and E["scripts/other.sh"]["action"] == "skip")
+    ok("F2／G2：舊的 tool-guard 列人工合併；封鎖清單直接複製到新家根目錄（生效）；其他舊腳本不搬", E["scripts/tool-guard.py"]["action"] == "manual" and E["scripts/blocked-domains.txt"]["action"] == "copy"
+       and E["scripts/blocked-domains.txt"]["dst"] == "blocked-domains.txt" and E["scripts/other.sh"]["action"] == "skip")
+    ok("G2：說明不再寫「已接好」，寫 apply 會放好、verify 會檢查", all("已接好" not in e["why"] for e in plan["entries"]) and "--verify" in E["agents/dev-agent/.claude/settings.json"]["why"])
     opr = plan["old_path_rules"]
     ok("F3：列出 deny 裡寫著舊路徑的規則（2 條）、allow 和 hook 只算數量", len(opr) == 1 and len(opr[0]["deny"]) == 2 and opr[0]["allow_count"] == 1 and opr[0]["hooks_with_old_path"] == 1 and "WebFetch(domain:example.com)" not in opr[0]["deny"])
     ok("F3：plan.md 寫要換成新家的路徑、settings 的說明也寫了", "合併時要換成" in md and "/jarvis-office/" in E["workspace/.claude/settings.json"]["why"])
@@ -147,14 +152,24 @@ try:
 
     # ---- apply（F1 的測試改過來源又改回去：內容一樣，mtime 不同 → 重新乾跑、重新核准） ----
     run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ)
+    # G4：核准之後，不搬的東西（每日備份、程式、family）變了、多了檔，apply 照樣可以跑
+    write(OLD, "runtime/backups/b.tgz", "c" * 120); write(OLD, "runtime/backups/b2.tgz", "new"); write(OLD, "dept", "#!/bin/bash\n# 改過"); write(OLD, "family/y.md", "新的")
     before_old = snapshot(OLD)
     code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--projects", PROJ, "--apply", "--plan", os.path.join(OUT, "plan.json"))
-    ok("apply 成功", code == 0, err)
+    ok("apply 成功（G4：不搬的檔變了也不擋）", code == 0, err)
+    ok("G2：每個搬過去的部門都有新版 settings.json（接 tool-guard）", all(json.load(open(os.path.join(NEW, "agents", d, ".claude", "settings.json"), encoding="utf-8")) == json.load(open(os.path.join(NEW, "agents", "_template", ".claude", "settings.json"), encoding="utf-8")) for d in ["dev-agent", "life-agent"]))
+    ok("G2：每個搬過去的部門都有 .claude/skills 連結（指到 repo 的 skills/）", all(os.readlink(os.path.join(NEW, "agents", d, ".claude", "skills")) == "../../../skills" and os.path.isdir(os.path.join(NEW, "agents", d, ".claude", "skills")) for d in ["dev-agent", "life-agent"]))
+    ok("G2：封鎖清單直接搬到新家根目錄（蓋過範本）", open(os.path.join(NEW, "blocked-domains.txt"), encoding="utf-8").read() == "example.com\n")
     ok("apply 不改來源", snapshot(OLD) == before_old)
     code, err = run("--from", OLD, "--to", NEW, "--out", OUT, "--verify")
-    ok("verify：雜湊全部一致", code == 0, err)
+    ok("verify：雜湊全部一致，hook 和封鎖清單的檢查全過", code == 0, err)
+    _, _, checks = migrate.verify(NEW, OUT)
+    ok("G2：verify 逐一檢查總經理和每個部門的 hook、封鎖清單、模擬擋下", len(checks) == 5 and all(g for _, g in checks), checks)
+    os.remove(os.path.join(NEW, "agents", "life-agent", ".claude", "settings.json"))
+    ok("G2：部門少了 settings.json → verify 失敗", run("--from", OLD, "--to", NEW, "--out", OUT, "--verify")[0] == 1)
+    shutil.copy(os.path.join(NEW, "agents", "_template", ".claude", "settings.json"), os.path.join(NEW, "agents", "life-agent", ".claude", "settings.json"))
     man = json.load(open(os.path.join(OUT, "manifest.json"), encoding="utf-8"))
-    ok("每個複製的檔跟來源雜湊一致", all(hashlib.sha256(open(os.path.join(NEW, f["dst"]), "rb").read()).hexdigest() == f["sha256"] for f in man["files"]) and len(man["files"]) >= 25)
+    ok("每個複製的檔跟來源雜湊一致", all(hashlib.sha256(open(os.path.join(NEW, f["dst"]), "rb").read()).hexdigest() == f["sha256"] for f in man["files"] if f["action"] != "symlink") and len(man["files"]) >= 25)
     ok("workspace/USER.md 蓋過範本（init-local 複製出來、沒改過的）", open(os.path.join(NEW, "workspace", "USER.md"), encoding="utf-8").read() == "老闆資料")
     ok("team.json 寫好了、dashboard 讀得進來（departments 陣列）", json.load(open(os.path.join(NEW, "team.json")))["departments"][0]["people"][0]["id"] == "dev-agent")
     st = subprocess.run(["git", "-C", NEW, "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True).stdout

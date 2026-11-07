@@ -52,6 +52,15 @@ try:
                  "runtime/runs/r.example.json", "workspace/memory/a.example.md", "workspace/USER.bak.md", "agents/cto/notes.md", "workspace/drafts/a.md"]:
         r = commit(d, path)
         ok(f"改名成 .example 也擋：{path}", r.returncode != 0, r.stderr)
+    for path in ["workspace/.claude/settings.local.json", "agents/cto/.claude/settings.local.json", "agents/_template/.claude/settings.local.json", "workspace/.claude/notes.json", "agents/cto/.claude/x/y.json"]:
+        r = commit(d, path, "{}\n")
+        ok(f"G1：.claude 裡只放行公開版的檔，其他擋：{path}", r.returncode != 0, r.stderr)
+    with open(os.path.join(d, "workspace", ".claude", "settings.local.json"), "w") as f: f.write("{}\n")
+    r = sh(d, "git", "add", "workspace/.claude/settings.local.json", check=False)
+    ok("G1：settings.local.json 被 .gitignore 忽略（git add 不加 -f 加不進去）", r.returncode != 0 and "ignored" in r.stderr and "settings.local.json" not in sh(d, "git", "diff", "--cached", "--name-only").stdout)
+    for path in ["workspace/.claude/settings.json", "workspace/.claude/launch.json", "workspace/.claude/agents/meeting-speaker.md", "agents/_template/.claude/settings.json", "agents/cto/.claude/settings.json"]:
+        r = commit(d, path, "{}\n")
+        ok(f"G1：公開版的 .claude 檔照常可以 commit：{path}", r.returncode == 0, r.stderr)
     for path in ["workspace/USER.example.md", "agents/_template/MEMORY.example.md", "team.example.json", "agents/_template/AGENTS.md", "agents/cto/SOUL.md",
                  "skills/self-improving/memory.md", "dashboard/work.mjs"]:
         r = commit(d, path, "範本\n")
