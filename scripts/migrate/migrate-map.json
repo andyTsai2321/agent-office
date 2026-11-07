@@ -262,7 +262,7 @@
       "to": "runtime/legacy/scripts/tool-guard.py",
       "action": "manual",
       "label": "封鎖網域的 hook（要人工合併）",
-      "why": "新版已內建 scripts/tool-guard.py，hook 用相對路徑接在 workspace 和部門的 .claude/settings.json；舊的留查。舊版多的 MCP 白名單要不要補，Bert 審過再決定"
+      "why": "新版已內建 scripts/tool-guard.py，hook 用相對路徑接在 workspace 和部門的 .claude/settings.json；舊的留查。舊版多的 MCP 白名單要不要補，審查的人看過再決定"
     },
     {
       "from": "scripts/blocked-domains.txt",
