@@ -212,6 +212,22 @@ await ok("寫入的程式不呼叫外部指令（沒有 child_process）", () =>
   for (const f of ["hire.mjs", "team-store.mjs"]) assert.doesNotMatch(fs.readFileSync(path.join(HERE, f), "utf8"), /child_process/, f);
 });
 
+// ---------- scripts/team-edit.mjs（總經理用；M3） ----------
+const { execFileSync } = await import("node:child_process");
+const edit = (root, ...a) => { try { return { rc: 0, out: execFileSync(process.execPath, [path.join(REPO, "scripts/team-edit.mjs"), ...a], { env: { ...process.env, OFFICE_ROOT: root }, stdio: "pipe" }).toString() }; } catch (e) { return { rc: e.status, out: String(e.stderr) }; } };
+await ok("team-edit：seats 列空位；add（look 省略＝職缺預設）、seat、remove 都走同一把鎖；失敗 exit 1 而且什麼都沒改", () => {
+  const { root, P } = fixture();
+  const free = JSON.parse(edit(root, "seats").out).free; assert.ok(free.includes("A-2") && !free.includes("A-1"));
+  const a = edit(root, "add", JSON.stringify({ ...body(), look: undefined, id: "eve", seat: "A-2" }));
+  assert.equal(a.rc, 0, a.out); assert.deepEqual(team(P).departments[1].people[0].look, { head: "female-c", body: "female-c", outfit: 2, skin: 2 });
+  assert.equal(edit(root, "seat", "eve", "B-5").rc, 0); assert.equal(team(P).departments[1].people[0].seat, "B-5");
+  fs.writeFileSync(P.lock, "{}"); const t0 = tree(root);
+  const busy = edit(root, "seat", "eve", "B-6"); assert.equal(busy.rc, 1); assert.match(busy.out, /正在改名單/); assert.deepEqual(tree(root), t0);
+  fs.unlinkSync(P.lock);
+  assert.equal(edit(root, "remove", "eve").rc, 0); assert.ok(!team(P).departments.some(d => d.people.some(p => p.id === "eve")));
+  assert.equal(edit(root, "bogus").rc, 1);
+});
+
 // ---------- 網頁的寫入關卡（server.mjs，§8） ----------
 async function startServer(root, env = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
