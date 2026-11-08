@@ -74,24 +74,67 @@ cd ..
 
 ### 3. 建立步驟
 
-0. **現成的 CTO：** `agents/cto/` 已經照範本填好（Theo，技術長：技術選型、架構決策、寫 ADR；不寫也不審程式、不定產品範圍）。老闆要 CTO 時，先問名字和人設要不要改，改好就跳到第 3 步，`team.json` 那筆加 `"office": true`。
-1. 複製範本：
+**從辦公室畫面「＋招人」招的人**：第 1–3 步網頁已經做完了。辦公室裡他是灰色的，名牌寫「待新人訓練」。老闆說「幫 <名字> 做新人訓練」時，直接從第 4 步開始。
+
+**改 `team.json` 一律用 `node scripts/team-edit.mjs`**，包括加人、換座位、離職。
+
+- 不要直接改 `team.json`，也不要自己建 `team.json.lock`。
+- 原因：網頁也會改名單。兩邊都用這支腳本，才會拿同一把鎖，不會互相蓋掉。
+- 腳本失敗時會印原因，什麼都不會改。
+- 看到「有人正在改名單」：等 5 秒再跑。
+
+0. **現成的 CTO**：`agents/cto/` 已經照範本填好（Theo，技術長：技術選型、架構決策、寫 ADR；不寫也不審程式、不定產品範圍）。
+   - 老闆要 CTO 時，先問名字和人設要不要改。要改就直接改 `agents/cto/` 裡的檔。
+   - 改好後，第 2 步用 `"role":"cto","id":"cto"`，座位選一間辦公室（`O-1`～`O-4`）。這一步只會加 `team.json`，不動 `agents/cto/`。
+1. 跑 `node scripts/team-edit.mjs seats`，看有哪些空位。
+   - 建議坐同部門那座島的第一個空位；新部門就坐下一座空島。
+   - 讓老闆選。座位碼的規則見 README 的「座位」。
+2. 招人：
 
    ```bash
-   cp -R agents/_template agents/<id>
+   node scripts/team-edit.mjs add '{"role":"custom","id":"<id>","name":"<名字>","dept":"<部門>","title":"<職稱>","does":"<負責什麼>","not":"<不做什麼>","soul":"<個性>","seat":"<座位碼>"}'
    ```
 
-   - 一定用 `cp -R`：要保留 `.claude/skills` 這個 symlink。
-   - 接著跑 `bash scripts/init-local.sh`：把新部門的 `USER`／`MEMORY`／`NOW` 範本複製出來。整個部門資料夾不進 git。
-   - `id` 只能用小寫英文、數字、`-`。
-2. 把範本裡的 `<名字>`、`<部門>`、`<職稱>`、`<id>`、`<填：…>` 換成老闆的回答。
-   - 不留任何 `<填：`。
-3. 把這個人加進 `team.json`：
-   - 位置：`departments` 底下對應部門的 `people`。
-   - 欄位：`id`、`name`、`title`、`does`（負責什麼）。
-   - 選填：`model`（辦公室外型，見 http://localhost:4545/lineup）；`seat`（座位碼，例如 `"A-3"`；桌島 A–D、北 1–4 南 5–8，任何空位都可以；辦公室是 `O-1`～`O-4`）；`office: true`（坐北牆的玻璃辦公室，有 4 間，沒寫 `seat` 的給前幾間空的；閒著時跟你一樣大約每 4 分鐘才出來一次）。
-4. 開 session（見下一節「部門 session 掛在 Atlas 底下」）。
+   - 這一步會：從 `agents/_template` 建出 `agents/<id>/`（保留 `.claude/skills` 這個 symlink），填好所有佔位字，把 `USER`／`MEMORY`／`NOW` 範本複製出來，再把人加進 `team.json` 對應部門的 `people`。
+   - `role` 可以用 `templates/roles.json` 裡的職缺：`assistant`、`researcher`、`engineer`、`cto`。用 `custom` 時，工作步驟、工具這些欄位會填通用的預設值。
+   - `look`（辦公室外型）可以省略，省略就用職缺預設的外型。
+   - 欄位長度：`id` 是 2–24 字（小寫英文、數字、`-`），`name` 1–24 字，`dept` 1–16 字，`title` 1–32 字，`does` 1–120 字，`not` 0–120 字，`soul` 0–200 字（最多 5 行）。
+3. 老闆對人設有更細的要求（工作步驟、工具、定期工作、老闆偏好），就直接改 `agents/<id>/` 裡對應的檔：`AGENTS`、`TOOLS`、`HEARTBEAT`、`USER`、`SOUL`。
+   - 整個部門資料夾都不進 git。
+4. 做新人訓練（見下一節）。
 5. 用 `ListAgents` 確認看得到這個 session，再建下一個人。
+6. 換座位：`node scripts/team-edit.mjs seat <id> <座位碼>`。
+
+### 新人訓練
+
+**觸發**：只有一種，老闆說「幫 <名字> 做新人訓練」。不要自己去檢查誰還沒訓練。
+
+1. **檢查**：在 `team.json` 找到這個人，確認以下兩件事。有問題就停下來告訴老闆，不要開 session。
+   - `agents/<id>/` 存在。
+   - `AGENTS.md`、`CLAUDE.md`、`IDENTITY.md`、`SOUL.md`、`HEARTBEAT.md`、`TOOLS.md` 裡都沒有 `<填：`。
+2. **開 session**：照下一節第 1 步開。`initiation: "user_asked"`，因為這句話是老闆說的；名稱「<名字>｜<部門>」，掛在你底下。開場訊息改成：
+
+   > 新人訓練。照你的 AGENTS.md「開工」讀角色檔和記憶，然後：① 用一行自我介紹；② 用三點說你負責什麼；③ 說一件你不做的事；④ 說你做完事怎麼交件給總經理。然後待命。
+
+3. **核對回覆**：②③ 要跟 `team.json` 的 `does`、`AGENTS.md` 的「不負責的事」一致。
+   - 不一致：糾正一次，請他重說。
+   - 第二次還錯：告訴老闆，可能是角色檔寫得不清楚。
+4. **確認**：用 `ListAgents` 確認看得到他，把他放進「辦公室」群組。
+   - 辦公室畫面上的他，幾秒內會從灰色變亮。
+5. **回報**：告訴老闆「<名字> 上班了」，附上他自我介紹的那一行。
+
+### 離職
+
+**觸發**：老闆說「幫 <名字> 辦離職」。
+
+1. **確認**：跟老闆確認一次：名字、id，以及「資料夾會搬到 `agents/_離職/`，不刪除」。
+2. **跑腳本**：`node scripts/team-edit.mjs remove <id>`。
+   - 這一步會把 `agents/<id>` 搬到 `agents/_離職/<id>-<YYYYMMDD>`，並把他從 `team.json` 移除。部門沒人了，部門也會一起移除。
+   - CTO 的資料夾不搬（它在 git 裡），只從名單移除。
+3. **封存**：用 `archive_session` 封存他的 session。
+4. **回報**：告訴老闆已經辦好，附上搬過去的路徑。
+   - 之後這個 id 不能再用，網頁和腳本都會擋。
+   - 他空出來的位子，可能會被沒寫 `seat` 的人補進去。
 
 ### 部門 session 掛在 Atlas 底下
 
@@ -100,7 +143,7 @@ cd ..
 1. **開：** 每個部門用 `start_session` 開一個：
    - `initiation: "user_asked"`、`cwd` = `<專案根目錄>/agents/<id>/`、`use_worktree: false`，名稱「<名字>｜<部門>」。
    - **掛在 Atlas 底下（巢狀），不要 detach。**
-   - 開場訊息只叫它照自己的 AGENTS.md「開工」讀角色檔和記憶，用一行自我介紹，然後待命。
+   - 開場訊息只叫它照自己的 AGENTS.md「開工」讀角色檔和記憶，用一行自我介紹，然後待命。新人第一次開，用「新人訓練」一節的開場訊息。
    - 做不到（例如 Desktop 不讓開）→ 請老闆自己在 Code 分頁開：資料夾選 `agents/<id>/`、名稱「<名字>｜<部門>」、權限模式跟 Atlas 同一類。
 2. **側欄：** 開好後把部門 session 放進一個群組（例如「辦公室」），Atlas 自己這段對話也放進去。
 3. **派工：** 照「派工」用 `SendMessage`。部門做完會用 `SendMessage` 傳回；掛在底下的部門回完一輪，Atlas 也會收到通知。兩個講的是同一件交件，只驗收一次。

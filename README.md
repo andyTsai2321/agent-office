@@ -91,11 +91,36 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 
 名字和人設都由你決定。Atlas 會照你的回答，把每個人寫進 `agents/<id>/`。
 
+## 招人、換座位、離職（寫入名單）
+
+辦公室的 server 可以改名單（`team.json`）和建 `agents/<id>/`，這個功能**預設開啟**。
+
+- **關掉**：啟動時設 `OFFICE_READONLY=1`。這時所有寫入的 API 都回 403。
+- **誰能寫**：只有從 http://localhost:4545 開的辦公室頁面。server 只聽本機，而且每次都檢查四件事：
+  - 網址（Host、Origin）是本機；
+  - `Content-Type` 是 `application/json`；
+  - 帶著每次啟動時隨機產生的 token；
+  - 資料不超過 16 KB。
+- **API**：
+  - `GET /api/hire/options`：職缺、外型選項、座位。
+  - `POST /api/hire`：招人。從 `agents/_template` 建資料夾、填好佔位字，加進 `team.json`。
+  - `POST /api/seat`：換座位。
+- **職缺**：放在 `templates/roles.json`。
+- **失敗時**：任何一步失敗都會回復成「什麼都沒改」。寫入紀錄在 `runtime/hire-log.jsonl`。
+- **網頁不能做的事**：不能刪檔，不能寫 `agents/`、`team.json*`、`runtime/hire-log.jsonl` 以外的地方，也不執行任何指令。
+- **Atlas 改名單**：一律用 `node scripts/team-edit.mjs seats | add '<json>' | seat <id> <座位碼> | remove <id>`，跟網頁用同一把鎖（`team.json.lock`），兩邊才不會互相蓋掉。
+- **招進來的人**：在 Atlas 做完「新人訓練」、開了 session 之前，是灰色的。
+- **還沒做**：招人卡、選座位這些畫面還在做，目前只有 API 和腳本。
+
 ## 不經過訪談、手動建一個部門
+
+最簡單：`node scripts/team-edit.mjs add '{"role":"custom","id":"kai","name":"Kai","dept":"行政部","title":"Executive Assistant","does":"會議紀錄、信件草稿","not":"不寄信","soul":"細心","seat":"A-1"}'`。這一步會建好資料夾、加進名單。
+
+完全手動的話：
 
 1. `cp -R agents/_template agents/<id>`。`<id>` 只能用小寫英文、數字和 `-`；一定要用 `cp -R`，才會保留 `.claude/skills` 這個連結。
 2. 把每個檔裡的 `<名字>`、`<部門>`、`<職稱>`、`<id>`、`<填：…>` 換成實際內容。
-3. 在 `team.json` 加一筆：
+3. 在 `team.json` 加一筆（辦公室 server 開著的時候，不要手動改，改用上面的腳本）：
 
    ```json
    { "departments": [
@@ -192,7 +217,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/hire.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 
