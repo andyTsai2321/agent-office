@@ -27,7 +27,9 @@ await new Promise((ok, bad) => { server.stdout.on("data", d => String(d).include
 const URL = `http://127.0.0.1:${port}/`;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const results = [];
+const ONLY = process.env.E2E_ONLY;   // 開發用：只跑名稱含這段文字的項目
 const ac = async (name, fn) => {
+  if (ONLY && !name.includes(ONLY)) return;
   try { await fn(); results.push([name, "ok"]); console.log("ok  ", name); }
   catch (e) { results.push([name, "FAIL"]); console.log("FAIL", name, "\n", e.message); }
 };
@@ -284,6 +286,188 @@ try {
     fs.rmSync(path.join(tmp, "IDENTITY.md"));
     await p.close();
   });
+
+  // ---------- 招人畫面（J5 §9；hire-ui.mjs）：另開一個 server，專案根目錄指到暫存資料夾（OFFICE_ROOT），有範本和職缺 ----------
+  {
+    const REPO = path.join(HERE, ".."), hroot = fs.mkdtempSync(path.join(os.tmpdir(), "office-hire-"));
+    fs.mkdirSync(path.join(hroot, "agents")); fs.mkdirSync(path.join(hroot, "templates"));
+    for (const d of ["_template", "cto"]) fs.cpSync(path.join(REPO, "agents", d), path.join(hroot, "agents", d), { recursive: true, verbatimSymlinks: true });
+    fs.copyFileSync(path.join(REPO, "templates/roles.json"), path.join(hroot, "templates/roles.json"));
+    const HTEAM = path.join(hroot, "team.json"), hteam = () => JSON.parse(fs.readFileSync(HTEAM, "utf8"));
+    // 舊格式：只有 model，沒有 look、seat
+    const legacy = { departments: [{ name: "開發部", people: [{ id: "kai", name: "Kai", title: "工程師", does: "寫程式", model: "male-b" }, { id: "lin", name: "Lin", title: "工程師", does: "寫測試", model: "female-d" }] }, { name: "行政部", people: [{ id: "ada", name: "Ada", title: "助理", does: "整理", model: "female-a" }] }] };
+    const startH = async (env = {}) => {
+      const hp = 49000 + Math.floor(Math.random() * 900);
+      const sv = spawn(process.execPath, [path.join(HERE, "server.mjs")], { env: { ...process.env, OFFICE_PORT: String(hp), OFFICE_ROOT: hroot, HOME: hroot, OFFICE_SESSION_FILE: path.join(hroot, "none.jsonl"), ...env }, stdio: ["ignore", "pipe", "pipe"] });
+      await new Promise((ok, bad) => { sv.stdout.on("data", d => String(d).includes("辦公室畫面") && ok()); sv.on("exit", c => bad(new Error("server exit " + c))); });
+      return { sv, url: `http://127.0.0.1:${hp}/` };
+    };
+    const openH = async (url, w = 1600, h = 1000) => {
+      const p = await browser.newPage({ viewport: { width: w, height: h } });
+      p.on("pageerror", e => errors.push(`hire ${w}: ${e.message}`));
+      await p.goto(url);
+      await p.waitForFunction(() => window.office && Object.keys(window.office.state).length >= 2, null, { timeout: 30000 });
+      await p.waitForTimeout(1200);
+      return p;
+    };
+    const shot = (p, n) => SHOTS && p.screenshot({ path: path.join(SHOTS, n) });
+    fs.writeFileSync(HTEAM, JSON.stringify(legacy, null, 2));
+    const H = await startH();
+    try {
+      await ac("招人：舊格式 team.json（只有 model）照常顯示；沒有 session 的人是灰色，名牌寫「待新人訓練」，資訊卡有那句話和複製鈕", async () => {
+        const p = await openH(H.url);
+        assert.deepEqual((await ids(p)).filter(i => !["atlas", "owner"].includes(i)), ["ada", "kai", "lin"]);
+        await p.waitForFunction(() => document.querySelectorAll(".tag.nosess").length === 3, null, { timeout: 20000 });
+        assert.match(await p.locator('.tag[data-id="kai"] .name').evaluate(e => getComputedStyle(e, "::after").content), /待新人訓練/);
+        await p.locator('.tag[data-id="kai"] .name').click();
+        await p.waitForSelector("#person:not([hidden]) .pend");
+        assert.match(await p.locator("#pBody .pend").innerText(), /幫 Kai 做新人訓練/);
+        assert.equal(await p.locator("#pBody .pend .copy").getAttribute("data-copy"), "幫 Kai 做新人訓練");
+        assert.equal(await p.locator("#pBody .linkbtn.copy").getAttribute("data-copy"), "幫 Kai 辦離職");
+        assert.equal(await p.locator("#hireBtn").isVisible(), true);
+        await p.close();
+      });
+      await ac("招人：預設值點到底 ≤ 6 下（＋招人、下一步、下一步、就坐這、招聘＝5 下，只打名字）；成功後灰色坐在選的位子，彈窗有那句話；team.json 多一筆、其他人一個字都沒變", async () => {
+        const before = hteam(), p = await openH(H.url);
+        let clicks = 0; const click = async sel => { await p.locator(sel).click(); clicks++; };
+        await click("#hireBtn");
+        await p.waitForSelector("#hireModal:not([hidden]) .s1");
+        await p.locator('[data-k="name"]').fill("Nora");
+        await shot(p, "S1-card.png");
+        await click('#hireModal [data-act="next"]');
+        await p.waitForSelector("#hireModal .s2");
+        await p.waitForFunction(() => [...document.querySelectorAll("#hireModal .th img")].every(i => i.src), null, { timeout: 60000 });
+        await p.waitForTimeout(500); await shot(p, "S2-look.png");
+        await click('#hireModal [data-act="next"]');
+        await p.waitForSelector("#hireSeat:not([hidden])");
+        const code = (await p.locator("#hireSeat .code b").innerText()).trim();
+        assert.equal(code, "B-5");   // 預設職缺是助理（行政部）：坐行政部那座島（B，Ada 在 B-1）的下一個空位
+        await p.waitForTimeout(600); await shot(p, "S3-seat.png");
+        await click('#hireSeat [data-act="sit"]');
+        await p.waitForSelector("#hireModal .s4");
+        await p.waitForFunction(() => document.querySelector("#s4img")?.src, null, { timeout: 20000 });
+        await shot(p, "S4-confirm.png");
+        await click('#hireModal [data-act="hire"]');
+        assert.ok(clicks <= 6, String(clicks));
+        await p.waitForEvent("load", { timeout: 15000 });
+        await p.waitForFunction(() => window.office?.state?.assistant, null, { timeout: 30000 });   // id 用職缺建議的 assistant（只打名字）
+        await p.waitForSelector("#hireDone:not([hidden])");
+        assert.match(await p.locator("#hireDone").innerText(), /幫 Nora 做新人訓練/);
+        await p.waitForTimeout(2500); await shot(p, "hired-popup.png");
+        const t = hteam(), nora = t.departments[1].people.at(-1);
+        assert.equal(t.departments[1].name, "行政部");
+        assert.deepEqual([nora.id, nora.name, nora.seat, nora.office], ["assistant", "Nora", "B-5", false]);
+        assert.ok(nora.look && nora.hired_at);
+        t.departments[1].people.pop(); assert.deepEqual(t, before);
+        assert.ok(fs.existsSync(path.join(hroot, "agents/assistant/AGENTS.md")));
+        assert.equal(await p.locator('.tag[data-id="assistant"]').evaluate(e => e.classList.contains("nosess")), true);
+        await p.waitForFunction(() => { const { state, AGENTS } = window.office, s = state.assistant; return !s.moving && Math.hypot(s.root.position.x - AGENTS.assistant.home[0], s.root.position.z - AGENTS.assistant.home[1]) < 0.01; }, null, { timeout: 60000, polling: 300 });
+        await p.locator("#hireDone [data-act=done]").click();
+        await p.locator('.tag[data-id="assistant"] .name').click();
+        await p.waitForSelector("#person:not([hidden]) .pend");
+        await p.waitForTimeout(400); await shot(p, "pending-card.png");
+        await p.close();
+      });
+      await ac("招人：S2 選了女頭＋男身＋第 3 色＋膚色 4，team.json 存的就是這組；重新整理後外型只來自 team.json", async () => {
+        const p = await openH(H.url);
+        await p.click("#hireBtn"); await p.locator('[data-k="name"]').fill("Ivy"); await p.locator('[data-k="id"]').fill("ivy"); await p.click('#hireModal [data-act="next"]');
+        await p.waitForSelector("#hireModal .s2");
+        for (const sel of ['[data-head="female-f"]', '[data-body="male-a"]', '[data-outfit="2"]', '[data-skin="3"]']) { await p.locator("#hireModal " + sel).click(); await p.waitForSelector("#hireModal .s2"); }
+        assert.equal(await p.locator('#hireModal [data-head="female-f"]').getAttribute("aria-pressed"), "true");
+        await p.click('#hireModal [data-act="next"]'); await p.waitForSelector("#hireSeat:not([hidden])");
+        await p.click('#hireSeat [data-act="sit"]'); await p.waitForSelector("#hireModal .s4");
+        assert.match(await p.locator("#hireModal .tags").innerText(), /頭 女 f[\s\S]*身 男 a[\s\S]*森林綠[\s\S]*膚色 深/);
+        await p.click('#hireModal [data-act="hire"]');
+        await p.waitForEvent("load", { timeout: 15000 });
+        await p.waitForFunction(() => window.office?.state?.ivy, null, { timeout: 30000 });
+        const ivy = hteam().departments.flatMap(d => d.people).find(x => x.id === "ivy");
+        assert.deepEqual(ivy.look, { head: "female-f", body: "male-a", outfit: 2, skin: 3 });
+        assert.deepEqual(await p.evaluate(() => window.office.AGENTS.ivy.look), ivy.look);
+        await p.reload(); await p.waitForFunction(() => window.office?.state?.ivy, null, { timeout: 30000 });
+        assert.deepEqual(await p.evaluate(() => [window.office.AGENTS.ivy.model, window.office.AGENTS.ivy.head]), ["male-a", "female-f"]);
+        await p.close();
+      });
+      await ac("招人・換座位：資訊卡 → 換座位 → 點空位 → 就坐這；team.json 只有那個人的 seat 變了，人在新座位", async () => {
+        const before = hteam(), p = await openH(H.url);
+        await p.locator('.tag[data-id="lin"] .name').click();
+        await p.click("#pBody .act-move");
+        await p.waitForSelector("#hireSeat:not([hidden])");
+        await p.locator('.seatchip[data-code="B-8"]').click();
+        assert.equal((await p.locator("#hireSeat .code b").innerText()).trim(), "B-8");
+        assert.match(await p.locator("#hireSeat .warn").innerText(), /行政部 的桌島/);
+        await p.click('#hireSeat [data-act="sit"]');
+        await p.waitForEvent("load", { timeout: 15000 });
+        await p.waitForFunction(() => window.office?.state?.lin, null, { timeout: 30000 });
+        const after = hteam(), lin = after.departments[0].people[1];
+        assert.deepEqual([lin.seat, lin.office], ["B-8", false]);
+        delete lin.seat; delete lin.office; assert.deepEqual(after, before);
+        assert.deepEqual(await p.evaluate(() => window.office.AGENTS.lin.seat), "B-8");
+        await p.close();
+      });
+      await ac("招人・搶座位：S3 選好之後別人先坐走了 → S4 顯示「這個位子剛被坐走了」和「回去選座位」，表單保留，沒有寫檔", async () => {
+        const p = await openH(H.url);
+        await p.click("#hireBtn"); await p.locator('[data-k="name"]').fill("Max"); await p.locator('[data-k="id"]').fill("max"); await p.click('#hireModal [data-act="next"]');
+        await p.click('#hireModal [data-act="next"]'); await p.waitForSelector("#hireSeat:not([hidden])");
+        const code = (await p.locator("#hireSeat .code b").innerText()).trim();
+        await p.click('#hireSeat [data-act="sit"]'); await p.waitForSelector("#hireModal .s4");
+        const tok = await p.evaluate(() => document.querySelector('meta[name="office-token"]').content);   // 另一個分頁先搶走
+        const r = await fetch(H.url + "api/hire", { method: "POST", headers: { origin: H.url.slice(0, -1), "content-type": "application/json", "x-office-token": tok }, body: JSON.stringify({ role: "custom", id: "rival", name: "Rival", dept: "研究部", title: "研究員", does: "x", look: { head: "male-a", body: "male-a", outfit: 0 }, seat: code }) });
+        assert.equal(r.status, 201);
+        const t0 = fs.readFileSync(HTEAM);
+        await p.click('#hireModal [data-act="hire"]');
+        await p.waitForSelector("#hireModal .s4 .err");
+        assert.match(await p.locator("#hireModal .s4 .err").innerText(), /這個位子剛被坐走了/);
+        assert.equal((await p.locator('#hireModal [data-act="back"]').innerText()).trim(), "回去選座位");
+        await shot(p, "S4-error.png");
+        assert.deepEqual(fs.readFileSync(HTEAM), t0);
+        await p.click('#hireModal [data-act="back"]'); await p.waitForSelector("#hireSeat:not([hidden])");
+        assert.notEqual((await p.locator("#hireSeat .code b").innerText()).trim(), code);
+        await p.close();
+      });
+      await ac("招人：id 即時檢查（重複、格式不對）；滿 20 人時＋招人變灰", async () => {
+        const p = await openH(H.url);
+        await p.click("#hireBtn"); await p.locator('[data-k="id"]').fill("kai");
+        assert.match(await p.locator("#idMsg").innerText(), /已經有 kai/);
+        await p.locator('[data-k="id"]').fill("Bad Id"); assert.match(await p.locator("#idMsg").innerText(), /小寫英文/);
+        await p.close();
+        const t = hteam(); t.departments.push({ name: "滿", people: Array.from({ length: 20 - t.departments.flatMap(d => d.people).length }, (_, i) => ({ id: `f${i}`, name: `F${i}`, title: "x", does: "x" })) });
+        fs.writeFileSync(HTEAM, JSON.stringify(t));
+        const q = await openH(H.url);
+        await q.waitForFunction(() => document.querySelector("#hireBtn")?.disabled === true, null, { timeout: 10000 });
+        assert.match(await q.locator("#hireBtn").getAttribute("title"), /最多 20 人/);
+        await q.close();
+      });
+    } finally { H.sv.kill(); }
+    await ac("招人・OFFICE_READONLY=1：看不到＋招人，資訊卡沒有換座位", async () => {
+      fs.writeFileSync(HTEAM, JSON.stringify(legacy));
+      const R = await startH({ OFFICE_READONLY: "1" });
+      try {
+        const p = await openH(R.url);
+        assert.equal(await p.locator("#hireBtn").isVisible(), false);
+        await p.locator('.tag[data-id="kai"] .name').click(); await p.waitForSelector("#person:not([hidden])");
+        assert.equal(await p.locator("#pBody .act-move").count(), 0);
+        await p.close();
+      } finally { R.sv.kill(); }
+    });
+    await ac("招人・辦公室全景：3 人、15 人（招人版的 team.json：有 look、seat）", async () => {
+      const looks = (n, d) => Array.from({ length: n }, (_, i) => ({ id: `q${d}-${i}`, name: `Q${d}${i}`, title: "x", does: "x", look: { head: ["female-a", "male-c", "female-e", "male-f"][i % 4], body: ["male-b", "female-c", "male-e", "female-b"][(i + d) % 4], outfit: (i + d) % 8, skin: (i * 3 + d) % 4 } }));
+      for (const [label, sizes] of [["3", [2, 1]], ["15", [5, 4, 3, 2, 1]]]) {
+        const t = { departments: sizes.map((n, d) => ({ name: `部門${d + 1}`, people: looks(n, d) })) };
+        fs.writeFileSync(HTEAM, JSON.stringify(t));
+        for (const p of t.departments.flatMap(d => d.people).slice(1)) {   // 除了第一個人，大家都有 session（上班、彩色）；第一個人待新人訓練（灰）
+          const dir = path.join(hroot, ".claude/projects", path.join(hroot, "agents", p.id).replace(/[^A-Za-z0-9]/g, "-"));
+          fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "s.jsonl"), JSON.stringify({ type: "assistant", message: { stop_reason: "end_turn", content: [] }, timestamp: new Date().toISOString() }) + "\n");
+        }
+        const R = await startH();
+        try {
+          const p = await openH(R.url);
+          await p.waitForFunction(n => document.querySelectorAll(".tag.nosess").length === 1 && document.querySelectorAll(".tag").length === n + 2, sizes.reduce((a, b) => a + b, 0), { timeout: 20000 });
+          await p.waitForTimeout(1500); await shot(p, `office-${label}.png`); await p.close();
+        } finally { R.sv.kill(); fs.rmSync(path.join(hroot, ".claude"), { recursive: true, force: true }); }
+      }
+    });
+    fs.rmSync(hroot, { recursive: true, force: true });
+  }
 
   await ac("所有頁面都沒有頁面錯誤", async () => assert.deepEqual(errors, []));
 } catch (e) {

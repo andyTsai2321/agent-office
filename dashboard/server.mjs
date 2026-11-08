@@ -302,9 +302,9 @@ export const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(JSON.stringify(Object.fromEntries(deptIds().map(d => { const f = latest(projOf(path.join(ROOT, "agents", d))); return [d, f ? ctxK(tailRecords(f)) : null]; }))));
   }
-  if (req.url === "/layout.mjs") {   // 版面（瀏覽器和 node 測試共用同一份）
+  if (["/layout.mjs", "/avatar.mjs", "/hire-ui.mjs"].includes(req.url)) {   // 版面（瀏覽器和 node 測試共用同一份）、外型組合、招人畫面
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
-    return fs.createReadStream(path.join(HERE, "layout.mjs")).pipe(res);
+    return fs.createReadStream(path.join(HERE, req.url.slice(1))).pipe(res);
   }
   if (req.url === "/api/office") {   // 泡泡、書架、工作狀態、合作次數（work.mjs）；頁面每 15 秒讀一次
     const now = Date.now(), sessions = {};

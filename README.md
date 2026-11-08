@@ -110,7 +110,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 - **網頁不能做的事**：不能刪檔，不能寫 `agents/`、`team.json*`、`runtime/hire-log.jsonl` 以外的地方，也不執行任何指令。
 - **Atlas 改名單**：一律用 `node scripts/team-edit.mjs seats | add '<json>' | seat <id> <座位碼> | remove <id>`，跟網頁用同一把鎖（`team.json.lock`），兩邊才不會互相蓋掉。
 - **招進來的人**：在 Atlas 做完「新人訓練」、開了 session 之前，是灰色的。
-- **還沒做**：招人卡、選座位這些畫面還在做，目前只有 API 和腳本。
+- **畫面**：辦公室右上角「＋ 招人」：招人卡 → 捏外型（臉、身體、服裝 8 色、膚色 4 色）→ 選座位 → 確認。招好的人是灰色的，名牌寫「待新人訓練」，畫面會給你一句話（「幫 <名字> 做新人訓練」）讓你複製給 Atlas。點人物的資訊卡可以「換座位」，也可以複製「幫 <名字> 辦離職」。選座位時可以用滑鼠滾輪拉近。
 
 ## 不經過訪談、手動建一個部門
 
