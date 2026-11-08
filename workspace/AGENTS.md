@@ -84,15 +84,18 @@ cd ..
 - 看到「有人正在改名單」：等 5 秒再跑。
 
 0. **現成的 CTO**：`agents/cto/` 已經照範本填好（Theo，技術長：技術選型、架構決策、寫 ADR；不寫也不審程式、不定產品範圍）。
-   - 老闆要 CTO 時，先問名字和人設要不要改。要改就直接改 `agents/cto/` 裡的檔。
-   - 改好後，第 2 步用 `"role":"cto","id":"cto"`，座位選一間辦公室（`O-1`～`O-4`）。這一步只會加 `team.json`，不動 `agents/cto/`。
-1. 跑 `node scripts/team-edit.mjs seats`，看有哪些空位。
+   - 老闆要 CTO 時，先問名字要不要改。名字只寫在第 2 步的 `name`（辦公室畫面和派工都讀 `team.json` 的名字），**不要**改 `agents/cto/` 裡的檔：那些檔在 git 裡，改了會顯示成已修改、下次 `git pull` 可能衝突，名字也可能被 commit 出去。
+   - 老闆要改 CTO 的人設：先提醒老闆這些檔在 git 裡，老闆同意才改。
+   - 第 2 步用 `"role":"cto","id":"cto"`，座位選一間辦公室（`O-1`～`O-4`）。這一步只會加 `team.json`，不動 `agents/cto/`。
+1. 跑 `node scripts/team-edit.mjs seats`，看每座桌島是哪個部門、有哪些空位，辦公室空幾間。
    - 建議坐同部門那座島的第一個空位；新部門就坐下一座空島。
    - 讓老闆選。座位碼的規則見 README 的「座位」。
-2. 招人：
+2. 招人（JSON 用 heredoc 從 stdin 給，名字或說明裡有 `'` 也不會壞）：
 
    ```bash
-   node scripts/team-edit.mjs add '{"role":"custom","id":"<id>","name":"<名字>","dept":"<部門>","title":"<職稱>","does":"<負責什麼>","not":"<不做什麼>","soul":"<個性>","seat":"<座位碼>"}'
+   node scripts/team-edit.mjs add - <<'EOF'
+   {"role":"custom","id":"<id>","name":"<名字>","dept":"<部門>","title":"<職稱>","does":"<負責什麼>","not":"<不做什麼>","soul":"<個性>","seat":"<座位碼>"}
+   EOF
    ```
 
    - 這一步會：從 `agents/_template` 建出 `agents/<id>/`（保留 `.claude/skills` 這個 symlink），填好所有佔位字，把 `USER`／`MEMORY`／`NOW` 範本複製出來，再把人加進 `team.json` 對應部門的 `people`。

@@ -209,7 +209,7 @@ export function removePerson(P, id, { owner = "atlas", today = new Date() } = {}
     const raw = readTeamRaw(P);
     const d = raw.departments.find(x => Array.isArray(x?.people) && x.people.some(p => p?.id === id));
     if (!d) throw new HttpError(404, `名單上沒有 ${id}`);
-    const ymd = today.toISOString().slice(0, 10).replace(/-/g, ""), src = path.join(P.agents, id), dest = path.join(P.gone, `${id}-${ymd}`);
+    const ymd = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getDate()).padStart(2, "0")}`, src = path.join(P.agents, id), dest = path.join(P.gone, `${id}-${ymd}`);   // ymd 用本地日期（B5 n3）
     let moved = false, madeGone = false;
     if (id !== "cto" && exists(src)) {   // CTO 的資料夾在 git 裡，不搬，只從名單移除
       if (exists(dest)) throw new HttpError(409, `agents/_離職/${id}-${ymd} 已經存在`);

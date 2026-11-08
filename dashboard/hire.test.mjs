@@ -193,8 +193,8 @@ await ok("換座位：只有那個人的 seat、office 變了；座位被搶 →
 // ---------- 離職（team-edit.mjs remove） ----------
 await ok("離職：資料夾搬到 _離職/<id>-YYYYMMDD、從名單移除（部門空了也移除）；之後同 id 不能再招；第 7 步失敗 → 搬回來", () => {
   const { root, P } = fixture(); hire(P, body());
-  const t0 = tree(root); withFail(7, () => throws(() => removePerson(P, "mia", { today: new Date("2026-11-08") }))); assert.deepEqual(tree(root), t0);
-  assert.deepEqual(removePerson(P, "mia", { today: new Date("2026-11-08") }), { id: "mia", moved: path.join("agents", "_離職", "mia-20261108") });
+  const t0 = tree(root); withFail(7, () => throws(() => removePerson(P, "mia", { today: new Date(2026, 10, 8) }))); assert.deepEqual(tree(root), t0);
+  assert.deepEqual(removePerson(P, "mia", { today: new Date(2026, 10, 8) }), { id: "mia", moved: path.join("agents", "_離職", "mia-20261108") });
   assert.ok(fs.existsSync(path.join(P.gone, "mia-20261108/AGENTS.md")) && !fs.existsSync(path.join(P.agents, "mia")));
   assert.equal(team(P).departments.length, 1);
   throws(() => hire(P, body()), 409);
@@ -214,10 +214,13 @@ await ok("寫入的程式不呼叫外部指令（沒有 child_process）", () =>
 
 // ---------- scripts/team-edit.mjs（總經理用；M3） ----------
 const { execFileSync } = await import("node:child_process");
-const edit = (root, ...a) => { try { return { rc: 0, out: execFileSync(process.execPath, [path.join(REPO, "scripts/team-edit.mjs"), ...a], { env: { ...process.env, OFFICE_ROOT: root }, stdio: "pipe" }).toString() }; } catch (e) { return { rc: e.status, out: String(e.stderr) }; } };
+const editIn = (root, input, ...a) => { try { return { rc: 0, out: execFileSync(process.execPath, [path.join(REPO, "scripts/team-edit.mjs"), ...a], { env: { ...process.env, OFFICE_ROOT: root }, input, stdio: "pipe" }).toString() }; } catch (e) { return { rc: e.status, out: String(e.stderr) }; } };
+const edit = (root, ...a) => editIn(root, "", ...a);
 await ok("team-edit：seats 列空位；add（look 省略＝職缺預設）、seat、remove 都走同一把鎖；失敗 exit 1 而且什麼都沒改", () => {
   const { root, P } = fixture();
-  const free = JSON.parse(edit(root, "seats").out).free; assert.ok(free.includes("A-2") && !free.includes("A-1"));
+  const seats = JSON.parse(edit(root, "seats").out);   // B5 n2：每座島的部門和空位
+  assert.deepEqual(seats.islands[0], { id: "A", dept: "開發部", free: ["A-5", "A-2", "A-6", "A-3", "A-7", "A-4", "A-8"] });   // 照自動補位的順序（同一欄先北後南），第一個就是建議的位子
+  assert.equal(seats.islands[1].dept, "空桌島"); assert.deepEqual(seats.offices, ["O-1", "O-2", "O-3", "O-4"]);
   const a = edit(root, "add", JSON.stringify({ ...body(), look: undefined, id: "eve", seat: "A-2" }));
   assert.equal(a.rc, 0, a.out); assert.deepEqual(team(P).departments[1].people[0].look, { head: "female-c", body: "female-c", outfit: 2, skin: 2 });
   assert.equal(edit(root, "seat", "eve", "B-5").rc, 0); assert.equal(team(P).departments[1].people[0].seat, "B-5");
@@ -226,6 +229,18 @@ await ok("team-edit：seats 列空位；add（look 省略＝職缺預設）、se
   fs.unlinkSync(P.lock);
   assert.equal(edit(root, "remove", "eve").rc, 0); assert.ok(!team(P).departments.some(d => d.people.some(p => p.id === "eve")));
   assert.equal(edit(root, "bogus").rc, 1);
+  const noSeat = edit(root, "add", JSON.stringify({ ...body(), id: "x2", seat: undefined })); assert.equal(noSeat.rc, 1); assert.match(noSeat.out, /要寫 seat/);
+});
+await ok("B5 n1：add - 從 stdin 讀 JSON，名字和說明裡有 ' 照樣正確", () => {
+  const { root, P } = fixture();
+  const r = editIn(root, JSON.stringify({ ...body(), id: "obrien", name: "O'Brien", does: "doesn't guess", seat: "A-3" }), "add", "-");
+  assert.equal(r.rc, 0, r.out);
+  const p = team(P).departments[1].people[0]; assert.equal(p.name, "O'Brien"); assert.equal(p.does, "doesn't guess");
+  assert.match(fs.readFileSync(path.join(P.agents, "obrien/IDENTITY.md"), "utf8"), /\| 名字 \| O'Brien \|/);
+});
+await ok("B5 n3：離職資料夾用本地日期（凌晨 1 點也算當天）", () => {
+  const { P } = fixture(); hire(P, body());
+  assert.equal(removePerson(P, "mia", { today: new Date(2026, 10, 8, 1, 0) }).moved, path.join("agents", "_離職", "mia-20261108"));
 });
 
 // ---------- 網頁的寫入關卡（server.mjs，§8） ----------

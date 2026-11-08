@@ -30,8 +30,14 @@ export function withLock(P, owner, fn) {
     if (e.code !== "EEXIST") throw e;
     let age = 0; try { age = Date.now() - fs.statSync(P.lock).mtimeMs; } catch { /* 剛好被放掉 */ }
     if (age <= STALE_MS) throw new HttpError(409, "有人正在改名單，稍後再試");
+    // 殘留鎖：先 rename 走，再確認搬走的真的是舊的（B5 n4）。兩個程序同時判定殘留時，後到的那個可能搬到對方剛建的新鎖：
+    // 這時 mtime 是新的 → 搬回去、回 409。仍有極小的空檔（搬回去之前對方剛好要放鎖），因為鎖只持有幾毫秒，接受。
     const moved = `${P.lock}.stale-${nonce}`;
-    try { fs.renameSync(P.lock, moved); fs.unlinkSync(moved); } catch { /* 別人先清掉了 */ }
+    try {
+      fs.renameSync(P.lock, moved);
+      if (Date.now() - fs.statSync(moved).mtimeMs <= STALE_MS) { try { fs.renameSync(moved, P.lock); } catch { fs.rmSync(moved, { force: true }); } throw new HttpError(409, "有人正在改名單，稍後再試"); }
+      fs.unlinkSync(moved);
+    } catch (e2) { if (e2 instanceof HttpError) throw e2; /* 別人先清掉了 */ }
     try { take(); } catch (e2) { if (e2.code === "EEXIST") throw new HttpError(409, "有人正在改名單，稍後再試"); throw e2; }
   }
   try { return fn(); } finally {
