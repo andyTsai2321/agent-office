@@ -80,6 +80,47 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
   - `?demo` 是示範用的模擬畫面（7 個人、示範泡泡和交件）；`/lineup` 列出所有人物外型。
 - **對話太長：** Claude 會自動壓縮。真的卡住，請 Atlas 幫那個部門開新的 session（名稱不變），記憶檔都還在。
 
+## 更新
+
+有新版時，跟總經理說「**更新辦公室**」，他會幫你跑；也可以自己在專案資料夾跑：
+
+```bash
+bash scripts/update.sh
+```
+
+**它會做的事**，照順序：
+
+1. **先檢查**：在不在 `main`、被 git 追蹤的檔有沒有被你改過。有改過就停下來列出檔案，什麼都不動。
+2. **辦公室畫面還開著**：會先問你要不要繼續。
+3. **列出這次會更新什麼**：commit 清單，加上 `CHANGELOG.md` 新的段落。已經是最新版就結束。
+4. **拉新版**：`git pull --ff-only`。不能直接快轉時會停下來說原因，不會自動 merge 或 reset。
+5. **補範本**：補上新版多出來的範本檔（`scripts/init-local.sh`，已經有的檔不動）。
+6. **同步部門設定**：把各部門的 `.claude/settings.json` 換成新範本（裡面有封鎖網域的 hook）。舊的先備份成 `settings.json.bak-<時間>`。
+7. **資料轉換**：跑這次版本要做的資料轉換（`scripts/migrations/`，每支只跑一次）。
+8. **印結果**：印出更新前後的版本和退回指令，同一份也存在 `runtime/update-<時間>.log`。
+
+跑完請**重開辦公室畫面和總經理的對話**，新版才會生效。
+
+**不會被動到的檔**：
+
+- `workspace/USER.md`、`MEMORY.md`、`IDENTITY.md`
+- `team.json`、`blocked-domains.txt`、`runtime/`
+- 你建的每個部門（`agents/<id>/`）裡的角色檔、記憶、`USER.md`、`NOW.md`
+- 所有 `settings.local.json`
+
+唯一會被換掉的個人資料夾裡的檔，是各部門的 `.claude/settings.json`，而且會先備份。你自己的權限設定請放在同一個資料夾的 `settings.local.json`。
+
+**退回**：照更新完印出的指令做，例如：
+
+```bash
+git -C <專案資料夾> reset --keep <舊版本>
+cp <專案資料夾>/agents/<id>/.claude/settings.json.bak-<時間> <專案資料夾>/agents/<id>/.claude/settings.json
+```
+
+- `reset --keep` 只會把被追蹤的檔換回舊版。你的個人檔不在 git 裡，不會被動到；有本地修改時，它會拒絕，不會覆蓋。
+- 資料轉換做過的事，退回不會還原（`CHANGELOG.md` 會寫明）。
+- 退回之後，下次跑 `update.sh` 又會更新到最新版。
+
 ## 範例分工（給第一次訪談參考）
 
 | 你想交出去的事 | 可以這樣分 |
@@ -176,7 +217,9 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 - 已經接在 `workspace/.claude/settings.json` 和部門範本的 `.claude/settings.json`：hook 用 `git rev-parse` 找 repo 根目錄，所以資料夾搬到哪、session 開在哪一層都找得到。**找不到 `scripts/tool-guard.py` 時不會把所有工具都擋住**，只會在每次工具呼叫顯示一行「tool-guard 找不到…這次沒有檢查封鎖網域」；看到這行就要修。取捨：hook 壞掉時寧可讓 session 還能用、但看得到警告，所以重要的封鎖要再加一道 `permissions.deny`（見最後一點）。**這次升級之前就建好的部門**，請把 `agents/_template/.claude/settings.json` 複製到那個部門的 `.claude/` 裡。
 - 這是工具層的一道防線，不是安全邊界。很重要的封鎖，請同時在 settings 的 `permissions.deny` 加 `WebFetch(domain:<網域>)`。
 
-## 從舊版升級
+## 從舊版升級（2026-11-08 以前裝的）
+
+> 2026-11-08 以後裝的，請直接看上面的「更新」。這一節只給更早安裝、個人檔還在 git 裡的人做一次。
 
 這一版把你填過的檔改成範本（`*.example.*`），真正的檔案改成不進 git。**直接 `git pull` 有兩個風險**：你改過的 `USER.md` 這類檔會讓 pull 中止；或者你曾經把個人內容 commit 進去，pull 之後內容會跑進被追蹤的範本。照這三步做：
 
@@ -217,7 +260,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/hire.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/hire.test.mjs && python3 scripts/test_update.py && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 
