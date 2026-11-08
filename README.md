@@ -95,7 +95,7 @@ bash scripts/update.sh
 3. **列出這次會更新什麼**：commit 清單，加上 `CHANGELOG.md` 新的段落。新版要加進 git 的檔，你這裡已經有同名的（多半是你的個人檔）→ 停下來列出，請你先搬走。
 4. **拉新版**：`git pull --ff-only`。不能直接快轉時會停下來說原因，不會自動 merge 或 reset。已經是最新版就跳過這步，但照樣檢查 5–7 有沒有做完。
 5. **補範本**：補上新版多出來的範本檔（`scripts/init-local.sh`，已經有的檔不動）。
-6. **同步部門設定**：把各部門的 `.claude/settings.json` 換成新範本（裡面有封鎖網域的 hook）。舊的先備份成 `settings.json.bak-<時間>`。舊檔裡有範本沒有的設定（例如你自己加的 deny）時，會在最後的「要注意」列出來，請搬到 `settings.local.json`。
+6. **同步部門設定**：把各部門的 `.claude/settings.json` 換成新範本（裡面有封鎖網域的 hook）。舊的先備份成 `settings.json.bak-<時間>`。舊檔裡有任何一版範本都沒有的設定（例如你自己加的 deny）時，會在最後的「要注意」列出來，請搬到 `settings.local.json`。搬過去之前每次更新都會再提醒；確定不要了，就刪掉那些 `.bak`。
 7. **資料轉換**：跑這次版本要做的資料轉換（`scripts/migrations/`，每支只跑一次）。
 8. **印結果**：印出更新前後的版本和退回指令，同一份也存在 `runtime/update-<時間>.log`。
 

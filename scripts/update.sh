@@ -59,13 +59,19 @@ LOG="runtime/update-${TS}.log"
 exec > >(tee -a "$LOG") 2>&1
 BAKS=(); WARN=()
 rollback() {
-  if [ "$OLD" = "$NEW" ]; then say "這次沒有換版本。要退回上一次的更新，照那次的 runtime/update-*.log 做。"; return; fi
-  say ""; say "要退回更新前的版本："
-  say "  git -C \"${REPO}\" reset --keep ${OLD}"
+  say ""
+  if [ "$OLD" = "$NEW" ]; then
+    say "這次沒有換版本。要退回上一次的更新：版本照那次的 runtime/update-*.log 退回，再加上這次做的備份（B10 V3）："
+  else
+    say "要退回更新前的版本："
+    say "  git -C \"${REPO}\" reset --keep ${OLD}"
+  fi
   for b in "${BAKS[@]+"${BAKS[@]}"}"; do say "  cp \"${REPO}/${b}\" \"${REPO}/${b%.bak-*}\""; done
+  [ "$OLD" = "$NEW" ] && [ ${#BAKS[@]} -eq 0 ] && say "  （這次沒有做任何備份）"
   say "（reset --keep 只移動被追蹤的檔，你的個人檔不會被動到；有本地修改會拒絕，不會覆蓋。資料轉換如果跑過，退回不會還原它。）"
 }
-trap 'say ""; say "⛔ 更新中途失敗（原因在上面）。修好原因後再跑一次 bash scripts/update.sh，會接著把剩下的步驟做完；或照下面退回。"; rollback' ERR
+warnings() { if [ ${#WARN[@]} -gt 0 ]; then say ""; say "要注意："; printf '%s\n' "${WARN[@]}"; fi; }
+trap 'say ""; say "⛔ 更新中途失敗（原因在上面）。修好原因後再跑一次 bash scripts/update.sh，會接著把剩下的步驟做完；或照下面退回。"; warnings; rollback' ERR
 
 # ---------- 4. 拉下來 ----------
 if [ "$OLD" = "$NEW" ]; then
@@ -86,21 +92,31 @@ bash scripts/init-local.sh | sed 's/^/  /'
 
 # ---------- 6. 同步部門設定 ----------
 TPL=agents/_template/.claude/settings.json
-# 舊設定裡有、範本沒有的東西（deny、allow、其他 key），一行一項（B8 U2）
-extra() { python3 - "$1" "$TPL" <<'PY'
-import json, sys
-try: old, new = (json.load(open(p, encoding="utf-8")) for p in sys.argv[1:3])
-except Exception as e: print(f"（讀不懂舊的 settings.json：{e}）"); sys.exit(0)
-def walk(o, n, path):
+# 範本的每一個歷史版本（B10 V2）：舊設定裡的項目只要出現在任何一版範本裡，就是「以前範本給的」，不是用戶加的
+TPLV=$(mktemp -d); trap 'rm -rf "$TPLV"' EXIT
+cp "$TPL" "$TPLV/now.json"
+git log --format=%H -- "$TPL" | while IFS= read -r h; do git show "$h:$TPL" > "$TPLV/$h.json" 2>/dev/null || true; done
+# 用戶自己加、還沒搬到 settings.local.json 的設定（deny、allow、其他 key），一行一項（B8 U2）。
+# 參數：要檢查的檔、那個部門的 settings.local.json。已經搬到 local 的不再列
+extra() { python3 - "$1" "$2" "$TPLV" <<'PY'
+import glob, json, os, sys
+src, local, tdir = sys.argv[1:4]
+def load(p):
+    try: return json.load(open(p, encoding="utf-8"))
+    except Exception: return None
+old = load(src)
+if old is None: print("（讀不懂這份 settings.json，請自己打開看）"); sys.exit(0)
+known = [t for t in (load(f) for f in glob.glob(os.path.join(tdir, "*.json"))) if t is not None] + ([load(local)] if os.path.exists(local) else [])
+def walk(o, ns, path):
     if isinstance(o, dict):
         for k, v in o.items():
             if k.startswith("_"): continue
-            walk(v, n.get(k) if isinstance(n, dict) else None, f"{path}.{k}" if path else k)
+            walk(v, [n.get(k) for n in ns if isinstance(n, dict)], f"{path}.{k}" if path else k)
     elif isinstance(o, list):
         for x in o:
-            if not isinstance(n, list) or x not in n: print(f"{path}: {json.dumps(x, ensure_ascii=False)}")
-    elif o != n: print(f"{path}: {json.dumps(o, ensure_ascii=False)}")
-walk(old, new, "")
+            if not any(isinstance(n, list) and x in n for n in ns): print(f"{path}: {json.dumps(x, ensure_ascii=False)}")
+    elif not any(n == o for n in ns): print(f"{path}: {json.dumps(o, ensure_ascii=False)}")
+walk(old, known, "")
 PY
 }
 bakname() { local b="$1.bak-${TS}" k=2; while [ -e "$b" ] || [ -L "$b" ]; do b="$1.bak-${TS}-$k"; k=$((k + 1)); done; printf '%s' "$b"; }   # 同一秒跑兩次也不蓋掉（B8 U4）
@@ -112,16 +128,19 @@ for d in agents/*/; do
   s="${d}.claude/settings.json"
   if [ -L "$s" ]; then say "  略過 ${s}（是連結，不覆蓋）"; continue; fi
   if ! { [ -f "$s" ] && cmp -s "$s" "$TPL"; }; then
-    if [ -f "$s" ]; then
-      lost=$(extra "$s")
-      b=$(bakname "$s"); cp -p "$s" "$b"; BAKS+=("$b")
-      if [ -n "$lost" ]; then
-        WARN+=("⚠️ ${id} 的 .claude/settings.json 有範本沒有的設定，已經從 settings.json 移除（備份在 ${b}）：")
-        while IFS= read -r l; do WARN+=("    ${l}"); done <<< "$lost"
-        WARN+=("   要繼續用的話，請搬到 ${d}.claude/settings.local.json（那個檔更新時永遠不會動）。")
-      fi
-    fi
+    if [ -f "$s" ]; then b=$(bakname "$s"); cp -p "$s" "$b"; BAKS+=("$b"); fi
     cp "$TPL" "$s"; synced+=("$id")
+  fi
+  # 被移除的設定：每次都檢查這個部門所有的 .bak（B10 V1：上次中途失敗、警告沒印出來，這次照樣會列；之後範本再改版也不會漏）。
+  # 搬到 settings.local.json 之後就不再列；確定不要了，就刪掉那些 .bak
+  lost=""
+  for bk in "${s}".bak-*; do [ -f "$bk" ] && lost+=$(extra "$bk" "${d}.claude/settings.local.json")$'\n'; done
+  lost=$(printf '%s' "$lost" | sed '/^$/d' | sort -u)
+  if [ -n "$lost" ]; then
+    W="⚠️ ${id} 的 .claude/settings.json 有範本沒有的設定，已經從 settings.json 移除（原本的內容在 ${s}.bak-*）："
+    say "$W"; WARN+=("$W")
+    while IFS= read -r l; do say "    ${l}"; WARN+=("    ${l}"); done <<< "$lost"
+    WARN+=("   要繼續用的話，請搬到 ${d}.claude/settings.local.json（那個檔更新時永遠不會動）；確定不要了，就刪掉那些 .bak。")
   fi
   k="${d}.claude/skills"
   # 斷掉的連結（B8 U1）：只刪連結本身，再建一個正確的
@@ -148,7 +167,7 @@ done
 trap - ERR
 say ""
 if [ "$OLD" = "$NEW" ]; then say "✅ 檢查完成（$(git log -1 --format=%h)）。"; else say "✅ 更新完成：$(git log -1 --format=%h "$OLD") → $(git log -1 --format='%h %ad' --date=short "$NEW")"; fi
-if [ ${#WARN[@]} -gt 0 ]; then say ""; say "要注意："; printf '%s\n' "${WARN[@]}"; fi
+warnings
 rollback
 [ "$OLD" = "$NEW" ] || { say ""; say "請重開辦公室畫面和總經理的對話，新版才會生效。"; }
 say "（這次的輸出存在 ${LOG}）"

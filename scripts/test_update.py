@@ -75,7 +75,10 @@ try:
 
     # ---------- 上游發版 B：範本設定加一個 key、CHANGELOG 新段落、一個資料轉換；不小心用 add -f 加了 runtime/notes.txt ----------
     tpl = os.path.join(work, "agents/_template/.claude/settings.json")
-    s = json.load(open(tpl)); s["_版本"] = "B"; open(tpl, "w").write(json.dumps(s, ensure_ascii=False, indent=2) + "\n")
+    s = json.load(open(tpl)); s["_版本"] = "B"
+    h = s["hooks"]["PreToolUse"][0]["hooks"][0]; assert "這次沒有檢查封鎖網域" in h["command"]
+    h["command"] = h["command"].replace("這次沒有檢查封鎖網域", "這次沒有檢查封鎖網域（v2）")   # 範本的 hook 改了一個字（B10 V2）
+    open(tpl, "w").write(json.dumps(s, ensure_ascii=False, indent=2) + "\n")
     with open(os.path.join(work, "CHANGELOG.md"), "a") as f: f.write("\n## 測試版 B\n\n- 新增：測試用的新功能。\n")
     os.makedirs(os.path.join(work, "scripts/migrations"), exist_ok=True)
     open(os.path.join(work, "scripts/migrations/001-test.sh"), "w").write("echo ran >> runtime/m.txt\n")
@@ -125,7 +128,9 @@ try:
     baks = [f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]
     ok("舊設定備份成 settings.json.bak-<時間到秒>", len(baks) == 1 and len(baks[0]) == len("settings.json.bak-20261108-142400") and open(os.path.join(user, "agents/mia/.claude", baks[0])).read() == old_settings, baks)
     ok("settings.local.json 沒動", snap0["agents/mia/.claude/settings.local.json"] == after["agents/mia/.claude/settings.local.json"])
-    ok("範本的新 key 不算用戶加的設定：這次沒有警告", "要注意：" not in out, out)
+    ok("V2：範本的 hook 改了字，沒被用戶動過的部門（mia、lux、nox）沒有假警告", all(f"⚠️ {d}" not in out for d in ("mia", "lux", "nox")), out)
+    ok("rex 的 deny 還沒搬到 settings.local.json → 這次照樣列出（只列 deny，不列舊的 hook）",
+       "⚠️ rex" in out and "WebFetch(domain:example.invalid)" in out and "PreToolUse" not in out.split("要注意：")[1], out)
     log1 = [f for f in os.listdir(os.path.join(user, "runtime")) if f.startswith("update-")]
     ok("資料轉換跑了一次", open(os.path.join(user, "runtime/m.txt")).read() == "ran\n" and "001-test.sh" in open(os.path.join(user, "runtime/migrations-done.txt")).read())
     ok("印出退回指令和「請重開」，也寫進 runtime/update-*.log", f"reset --keep {OLD}" in out and "settings.json.bak-" in out and "請重開辦公室畫面" in out and any(f"reset --keep {OLD}" in open(os.path.join(user, "runtime", f)).read() for f in log1))
@@ -143,21 +148,30 @@ try:
     git(work, "add", "-A"); git(work, "commit", "-qm", "C"); git(work, "push", "-q", "origin", "main")
     C = git(work, "rev-parse", "HEAD").stdout.strip()
     aaa = os.path.join(user, "agents/aaa/.claude/settings.json"); os.makedirs(os.path.dirname(aaa)); open(aaa, "w").write(new_tpl); os.chmod(aaa, 0o444)
+    # a0d：排在 aaa 前面、settings.json 有用戶加的 deny；這次會先被同步（deny 移除），接著 aaa 失敗（B10 V1）
+    a0d = json.loads(new_tpl); a0d.setdefault("permissions", {}).setdefault("deny", []).append("WebFetch(domain:a0d.invalid)")
+    os.makedirs(os.path.join(user, "agents/a0d/.claude")); open(os.path.join(user, "agents/a0d/.claude/settings.json"), "w").write(json.dumps(a0d, ensure_ascii=False, indent=2))
     TS = {"UPDATE_TS": "20261108-150000"}
     r = update(user, "--yes", env=TS)
     ok("U1：同步到一半失敗 → 說「修好原因後再跑一次」，也印退回指令", r.returncode != 0 and "修好原因後再跑一次" in r.stdout and f"reset --keep {NEW}" in r.stdout and git(user, "rev-parse", "HEAD").stdout.strip() == C, r.stdout + r.stderr)
+    ok("V1：中途失敗時，已經移除的 deny 也印出來（a0d）", "⚠️ a0d" in r.stdout and "WebFetch(domain:a0d.invalid)" in r.stdout, r.stdout)
     ok("U5：失敗時的退回指令也寫進 log", f"reset --keep {NEW}" in open(os.path.join(user, "runtime/update-20261108-150000.log")).read())
     ok("U1：失敗那一刻，aaa 後面的部門（mia）還沒同步", open(os.path.join(user, "agents/mia/.claude/settings.json")).read() == new_tpl)
     os.chmod(aaa, 0o644)
     r = update(user, "--yes", env=TS)
     ok("U1：修好後重跑 → 「已經是最新版」但接著同步（mia 變成 C）；資料轉換 002 失敗 → 停下、沒記錄", r.returncode != 0 and "已經是最新版" in r.stdout
        and json.load(open(os.path.join(user, "agents/mia/.claude/settings.json")))["_版本"] == "C" and "002-needs-ok.sh" not in open(os.path.join(user, "runtime/migrations-done.txt")).read(), r.stdout + r.stderr)
+    ok("V1：修好再跑（a0d 已經跟範本一樣）照樣警告那個 deny", "⚠️ a0d" in r.stdout and "WebFetch(domain:a0d.invalid)" in r.stdout, r.stdout)
+    ok("V3：沒換版本的這次，退回指令列出這次做的備份（aaa 的 -2），並說版本照上一次的 log 退回",
+       "這次沒有換版本" in r.stdout and "settings.json.bak-20261108-150000-2" in r.stdout.split("這次沒有換版本")[1], r.stdout)
     abaks = sorted(f for f in os.listdir(os.path.dirname(aaa)) if f.startswith("settings.json.bak-"))
     ok("U4：同一秒跑兩次，aaa 的備份沒被蓋掉（第二份加 -2）", abaks == ["settings.json.bak-20261108-150000", "settings.json.bak-20261108-150000-2"], abaks)
     open(os.path.join(user, "runtime/ok"), "w").write("")
     r = update(user, "--yes")
     ok("U1：再修好重跑 → 002 跑了一次、有記錄；001 沒有再跑", r.returncode == 0 and open(os.path.join(user, "runtime/m.txt")).read() == "ran\nran2\n" and "002-needs-ok.sh" in open(os.path.join(user, "runtime/migrations-done.txt")).read(), r.stdout + r.stderr)
+    open(os.path.join(user, "agents/a0d/.claude/settings.local.json"), "w").write('{"permissions":{"deny":["WebFetch(domain:a0d.invalid)"]}}\n')   # 老闆照指示搬過去
     r = update(user, "--yes")
+    ok("搬到 settings.local.json 之後就不再警告 a0d（rex 沒搬，照樣警告）", "⚠️ a0d" not in r.stdout and "⚠️ rex" in r.stdout, r.stdout)
     ok("全部做完之後再跑：部門設定都是最新的、不再備份、不再跑資料轉換", r.returncode == 0 and "部門設定都是最新的" in r.stdout and open(os.path.join(user, "runtime/m.txt")).read() == "ran\nran2\n"
        and len([f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]) == 2)
 
