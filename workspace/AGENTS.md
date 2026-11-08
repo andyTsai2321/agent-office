@@ -112,6 +112,8 @@ cd ..
 
 **觸發**：只有一種，老闆說「幫 <名字> 做新人訓練」。不要自己去檢查誰還沒訓練。
 
+老闆說「幫 <名字> 開工」（辦公室畫面上寫「還沒上班」的人：舊名單或搬家過來的部門，`team.json` 那筆沒有 `hired_at`）→ 照下一節「部門 session 掛在 Atlas 底下」第 1 步開 session 就好，不用做新人訓練的核對。
+
 1. **檢查**：在 `team.json` 找到這個人，確認以下兩件事。有問題就停下來告訴老闆，不要開 session。
    - `agents/<id>/` 存在。
    - `AGENTS.md`、`CLAUDE.md`、`IDENTITY.md`、`SOUL.md`、`HEARTBEAT.md`、`TOOLS.md` 裡都沒有 `<填：`。

@@ -14,9 +14,19 @@ const modelName = m => (m.startsWith("female") ? "女 " : "男 ") + m.slice(-1);
 const STEPS = ["招人卡", "捏外型", "選座位", "確認"];
 
 // 複製一句話：clipboard API；不行（非 https、權限）就選取文字讓使用者自己複製
+// 複製一句話：clipboard API；不行（權限、不是安全來源）就放進暫時的 textarea 選取後 execCommand；再不行就跳出對話框讓使用者自己複製（B6 R3）
 export async function copyText(text, btn) {
-  try { await navigator.clipboard.writeText(text); if (btn) { btn.textContent = "已複製"; setTimeout(() => { btn.textContent = "複製"; }, 1600); } }
-  catch { const r = document.createRange(), el = btn?.previousElementSibling; if (el) { r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); } }
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch {
+    const ta = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.append(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+    if (!ok) prompt("按 ⌘C／Ctrl+C 複製這句話：", text);
+  }
+  if (ok && btn) { const t = btn.textContent; btn.textContent = "已複製"; setTimeout(() => { btn.textContent = t; }, 1600); }
 }
 async function api(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-office-token": TOKEN }, body: JSON.stringify(body) });
@@ -35,6 +45,8 @@ function thumbSetup() {
   const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(2, 4, 3); thumbScene.add(d);
   thumbCam = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
 }
+// 用完的人：釋放自己複製的 geometry 和骨架貼圖（材質、貼圖是全部人共用的，不釋放；B6 R2）
+const release = obj => obj.traverse(o => { if (o.isMesh && (o.name === "head-mesh" || o.name === "body-mesh")) o.geometry.dispose(); if (o.isSkinnedMesh) o.skeleton.dispose(); });
 const scaled = obj => { obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(obj, true); obj.scale.multiplyScalar(1.45 / (b.max.y - b.min.y)); obj.position.y = -b.min.y * obj.scale.y; return obj; };
 // framing：head（臉特寫）、body（全身）
 async function avatarOf(loadChar, look) {
@@ -53,13 +65,13 @@ async function snapshot(loadChar, look, w, h, framing = "body", pending = false)
   else { thumbCam.position.set(0, 0.85, 4.1); thumbCam.lookAt(0, 0.72, 0); }
   thumbCam.updateProjectionMatrix();
   thumbR.render(thumbScene, thumbCam);
-  thumbScene.remove(obj);
+  thumbScene.remove(obj); release(obj);
   const c = document.createElement("canvas"); c.width = thumbR.domElement.width; c.height = thumbR.domElement.height; c.getContext("2d").drawImage(thumbR.domElement, 0, 0);
   return c.toDataURL("image/png");
 }
 
 export function initHire(ctx) {
-  const { stage, camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard, VIEW_H } = ctx;
+  const { stage, camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard } = ctx;
   const $ = s => stage.querySelector(s);
   let opts = null, step = 0, mode = "hire", moving = null, form = null, look = null, seat = null, err = null, busy = false;
 
@@ -120,7 +132,10 @@ export function initHire(ctx) {
   }
   function close() {
     stopPreview(); leavePick(); dim.hidden = true; modal.hidden = true; stage.classList.remove("hiring"); moving = null;
+    if (ctx.teamDirty?.()) location.reload();   // 開著畫面時名單變了：關掉才重新載入（B6 R1）
   }
+  // 名單在畫面開著時變了（別的分頁、總經理的 team-edit）：更新空位和 id；選座位中就重畫座位小卡（PLAN 是載入時的，新開的島不會出現，server 會擋）
+  addEventListener("office-team-changed", async () => { await refresh().catch(() => {}); if (step === 2 && !$("#hireSeat").hidden && !busy) pickSeat(); });
   modal.addEventListener("click", e => { if (e.target.closest('[data-act="close"]')) close(); });
   addEventListener("keydown", e => { if (e.key === "Escape" && (!modal.hidden || step === 2 && !$("#hireSeat").hidden)) close(); });
 
@@ -169,11 +184,12 @@ export function initHire(ctx) {
   }
 
   // ---------- S2 捏外型 ----------
-  let prev = null;
-  function stopPreview() { if (prev) { cancelAnimationFrame(prev.raf); prev.r.dispose(); prev = null; } }
+  // 預覽：整個頁面共用一個 renderer（換選項時只把它的 canvas 搬進新的版面），舊的人 release()，不會每點一下就多一個 WebGL context（B6 R2）
+  let prev = null, pvR = null;
+  function stopPreview() { if (prev) { cancelAnimationFrame(prev.raf); if (prev.obj) release(prev.obj); prev = null; } }
   function s2() {
     return `<div class="hm-b s2">
-      <div class="pv"><canvas id="pvC" width="340" height="452" aria-label="外型預覽"></canvas><button type="button" class="rot l" data-rot="-1" aria-label="向左轉">⟲</button><button type="button" class="rot r" data-rot="1" aria-label="向右轉">⟳</button></div>
+      <div class="pv" id="pvBox"><button type="button" class="rot l" data-rot="-1" aria-label="向左轉">⟲</button><button type="button" class="rot r" data-rot="1" aria-label="向右轉">⟳</button></div>
       <div class="opts">
         <div class="grp"><h4>臉和髮型<span>12 選 1 · ${modelName(look.head)}</span></h4><div class="thumbs heads">${MODELS.map(m => `<button type="button" class="th${m === look.head ? " sel" : ""}" data-head="${m}" aria-label="頭 ${modelName(m)}" aria-pressed="${m === look.head}"><img alt=""></button>`).join("")}</div></div>
         <div class="grp"><h4>身體和服裝款式<span>12 選 1 · ${modelName(look.body)}</span></h4><div class="thumbs bodies">${MODELS.map(m => `<button type="button" class="th${m === look.body ? " sel" : ""}" data-body="${m}" aria-label="身體 ${modelName(m)}" aria-pressed="${m === look.body}"><img alt=""></button>`).join("")}</div></div>
@@ -187,17 +203,19 @@ export function initHire(ctx) {
     const job = ++thumbJob;
     for (const b of modal.querySelectorAll("[data-head]")) { const url = await snapshot(loadChar, { ...look, head: b.dataset.head }, 120, 120, "head"); if (job !== thumbJob) return; b.firstChild.src = url; }
     for (const b of modal.querySelectorAll("[data-body]")) { const url = await snapshot(loadChar, { ...look, body: b.dataset.body }, 120, 150, "body"); if (job !== thumbJob) return; b.firstChild.src = url; }
+    modal.querySelector(".opts")?.setAttribute("data-thumbs", "done");
   }
   async function startPreview() {
     stopPreview();
-    const c = modal.querySelector("#pvC"); if (!c) return;
-    const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true }); r.outputColorSpace = THREE.SRGBColorSpace; r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setSize(340, 452, false);
+    const box = modal.querySelector("#pvBox"); if (!box) return;
+    if (!pvR) { pvR = new THREE.WebGLRenderer({ antialias: true, alpha: true }); pvR.outputColorSpace = THREE.SRGBColorSpace; pvR.setPixelRatio(Math.min(2, devicePixelRatio)); pvR.setSize(340, 452, false); pvR.domElement.setAttribute("aria-label", "外型預覽"); }
+    const r = pvR; box.prepend(r.domElement);
     const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a6, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(2, 4, 3); sc.add(d);
     const cam = new THREE.PerspectiveCamera(24, 340 / 452, 0.1, 50); cam.position.set(0, 0.95, 5.4); cam.lookAt(0, 0.72, 0);
-    const p = prev = { r, raf: 0, spin: 0.002, rot: 0.45 };
+    const p = prev = { r, raf: 0, spin: 0.002, rot: 0.45, obj: null };
     const { obj, clips } = await avatarOf(loadChar, look);
-    if (prev !== p) return r.dispose();
-    sc.add(obj);
+    if (prev !== p) return release(obj);
+    p.obj = obj; sc.add(obj);
     const mx = new THREE.AnimationMixer(obj), idle = THREE.AnimationClip.findByName(clips, "idle"); if (idle) mx.clipAction(idle).play();
     const clock = new THREE.Clock();
     const tick = () => { const dt = clock.getDelta(); mx.update(dt); p.rot += p.spin * 60 * dt; obj.rotation.y = p.rot; r.render(sc, cam); p.raf = requestAnimationFrame(tick); };

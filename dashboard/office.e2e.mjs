@@ -314,16 +314,21 @@ try {
     fs.writeFileSync(HTEAM, JSON.stringify(legacy, null, 2));
     const H = await startH();
     try {
-      await ac("招人：舊格式 team.json（只有 model）照常顯示；沒有 session 的人是灰色，名牌寫「待新人訓練」，資訊卡有那句話和複製鈕", async () => {
+      await ac("招人：舊格式 team.json（只有 model）照常顯示；沒有 session、也沒有 hired_at 的人是灰色，名牌寫「還沒上班」，資訊卡是「幫 X 開工」；剪貼簿不能用時複製的是那句話（B6 R3）", async () => {
         const p = await openH(H.url);
         assert.deepEqual((await ids(p)).filter(i => !["atlas", "owner"].includes(i)), ["ada", "kai", "lin"]);
         await p.waitForFunction(() => document.querySelectorAll(".tag.nosess").length === 3, null, { timeout: 20000 });
-        assert.match(await p.locator('.tag[data-id="kai"] .name').evaluate(e => getComputedStyle(e, "::after").content), /待新人訓練/);
+        assert.match(await p.locator('.tag[data-id="kai"] .name').evaluate(e => getComputedStyle(e, "::after").content), /還沒上班/);
         await p.locator('.tag[data-id="kai"] .name').click();
         await p.waitForSelector("#person:not([hidden]) .pend");
-        assert.match(await p.locator("#pBody .pend").innerText(), /幫 Kai 做新人訓練/);
-        assert.equal(await p.locator("#pBody .pend .copy").getAttribute("data-copy"), "幫 Kai 做新人訓練");
+        assert.match(await p.locator("#pBody .pend").innerText(), /還沒上班[\s\S]*幫 Kai 開工/);
+        assert.equal(await p.locator("#pBody .pend .copy").getAttribute("data-copy"), "幫 Kai 開工");
         assert.equal(await p.locator("#pBody .linkbtn.copy").getAttribute("data-copy"), "幫 Kai 辦離職");
+        // R3：剪貼簿 API 不能用 → 用暫時的 textarea 複製，複製到的是「幫 Kai 辦離職」（不是旁邊的座位碼）
+        await p.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); window.__copied = []; document.addEventListener("copy", () => window.__copied.push(String(getSelection()) || document.activeElement?.value)); });
+        await p.locator("#pBody .linkbtn.copy").click();
+        await p.waitForFunction(() => window.__copied.length > 0, null, { timeout: 5000 });
+        assert.deepEqual(await p.evaluate(() => window.__copied), ["幫 Kai 辦離職"]);
         assert.equal(await p.locator("#hireBtn").isVisible(), true);
         await p.close();
       });
@@ -361,6 +366,7 @@ try {
         t.departments[1].people.pop(); assert.deepEqual(t, before);
         assert.ok(fs.existsSync(path.join(hroot, "agents/assistant/AGENTS.md")));
         assert.equal(await p.locator('.tag[data-id="assistant"]').evaluate(e => e.classList.contains("nosess")), true);
+        assert.match(await p.locator('.tag[data-id="assistant"] .name').evaluate(e => getComputedStyle(e, "::after").content), /待新人訓練/);   // 有 hired_at：待新人訓練
         await p.waitForFunction(() => { const { state, AGENTS } = window.office, s = state.assistant; return !s.moving && Math.hypot(s.root.position.x - AGENTS.assistant.home[0], s.root.position.z - AGENTS.assistant.home[1]) < 0.01; }, null, { timeout: 60000, polling: 300 });
         await p.locator("#hireDone [data-act=done]").click();
         await p.locator('.tag[data-id="assistant"] .name').click();
@@ -422,6 +428,46 @@ try {
         assert.deepEqual(fs.readFileSync(HTEAM), t0);
         await p.click('#hireModal [data-act="back"]'); await p.waitForSelector("#hireSeat:not([hidden])");
         assert.notEqual((await p.locator("#hireSeat .code b").innerText()).trim(), code);
+        await p.close();
+      });
+      await ac("招人・B6 R1：填表或確認時名單被別人改了，頁面不重新載入、表單還在；按招聘看到「剛被坐走」和「回去選座位」；關掉畫面才重新載入", async () => {
+        const p = await openH(H.url), tok = await p.evaluate(() => document.querySelector('meta[name="office-token"]').content);
+        const other = (id, seat) => fetch(H.url + "api/hire", { method: "POST", headers: { origin: H.url.slice(0, -1), "content-type": "application/json", "x-office-token": tok }, body: JSON.stringify({ role: "custom", id, name: id, dept: "研究部", title: "研究員", does: "x", look: { head: "male-a", body: "male-a", outfit: 0 }, seat }) });
+        await p.evaluate(() => { window.__mark = 1; });
+        await p.click("#hireBtn"); await p.locator('[data-k="name"]').fill("Zed"); await p.locator('[data-k="id"]').fill("zed");
+        const free = (await (await fetch(H.url + "api/hire/options")).json()), taken = new Set(Object.keys(free.seats.taken));
+        const spare = free.seats.islands.flatMap(x => x.seats).filter(c => !taken.has(c)).at(-1);
+        assert.equal((await other("r1a", spare)).status, 201);
+        await p.waitForTimeout(4500);
+        assert.equal(await p.evaluate(() => window.__mark), 1);   // 沒有重新載入
+        assert.equal(await p.locator('[data-k="name"]').inputValue(), "Zed");
+        await p.click('#hireModal [data-act="next"]'); await p.click('#hireModal [data-act="next"]'); await p.waitForSelector("#hireSeat:not([hidden])");
+        const code = (await p.locator("#hireSeat .code b").innerText()).trim();
+        await p.click('#hireSeat [data-act="sit"]'); await p.waitForSelector("#hireModal .s4");
+        assert.equal((await other("r1b", code)).status, 201);
+        await p.waitForTimeout(4500);
+        assert.equal(await p.evaluate(() => window.__mark), 1);
+        await p.click('#hireModal [data-act="hire"]');
+        await p.waitForSelector("#hireModal .s4 .err");
+        assert.match(await p.locator("#hireModal .s4 .err").innerText(), /剛被坐走/);
+        assert.equal((await p.locator('#hireModal [data-act="back"]').innerText()).trim(), "回去選座位");
+        await p.click('#hireModal [data-act="back"]'); await p.waitForSelector("#hireSeat:not([hidden])");
+        assert.equal(await p.locator(`.seatchip.taken[data-code="${code}"]`).count(), 1);   // 選座位重畫：被搶走的位子變成有人
+        await Promise.all([p.waitForEvent("load", { timeout: 15000 }), p.keyboard.press("Escape")]);   // 關掉畫面 → 這時才重新載入
+        await p.waitForFunction(() => window.office?.state?.r1b, null, { timeout: 30000 });
+        await p.close();
+      });
+      await ac("招人・B6 R2：捏外型連點 10 次顏色，WebGL buffer 不再一直增加（縮圖、預覽換人時釋放 geometry）", async () => {
+        const p = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+        p.on("pageerror", e => errors.push(`hire R2: ${e.message}`));
+        await p.addInitScript(() => { window.__buf = 0; for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) { const c = C.prototype.createBuffer, d = C.prototype.deleteBuffer; C.prototype.createBuffer = function () { window.__buf++; return c.apply(this, arguments); }; C.prototype.deleteBuffer = function (b) { if (b) window.__buf--; return d.apply(this, arguments); }; } });
+        await p.goto(H.url); await p.waitForFunction(() => window.office && Object.keys(window.office.state).length >= 2, null, { timeout: 30000 });
+        await p.click("#hireBtn"); await p.locator('[data-k="name"]').fill("Buf"); await p.click('#hireModal [data-act="next"]');
+        const clickColour = async k => { await p.locator(`#hireModal [data-outfit="${k}"]`).click(); await p.waitForSelector('#hireModal .opts[data-thumbs="done"]', { timeout: 60000 }); await p.waitForTimeout(300); };
+        await p.waitForSelector('#hireModal .opts[data-thumbs="done"]', { timeout: 60000 });
+        const n = [];
+        for (let k = 0; k < 10; k++) { await clickColour(k % 8); if (k === 1 || k === 9) n.push(await p.evaluate(() => window.__buf)); }
+        assert.ok(n[1] - n[0] < 60, `buffer：第 2 次 ${n[0]}、第 10 次 ${n[1]}`);   // 修之前每點一次 +400
         await p.close();
       });
       await ac("招人：id 即時檢查（重複、格式不對）；滿 20 人時＋招人變灰", async () => {

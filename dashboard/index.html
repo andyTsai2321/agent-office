@@ -265,6 +265,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .tag.nosess .name { filter: none; opacity: 1; background: #eceef2; color: #4b5160; border: 1px dashed #9aa1ae; }
 .tag.nosess .name::before { content: "◌ "; }
 .tag.nosess .name::after { content: " 待新人訓練"; font-weight: 500; font-size: 10px; }
+.tag.nosess.legacy .name::after { content: " 還沒上班"; }
 .rail .r.off .av { outline: 1.5px dashed #9aa1ae; outline-offset: 1px; }
 @media (max-width: 760px) {   /* 手機：辦公室畫面很矮，彈窗、選座卡改成貼著螢幕 */
   .hire-btn { right: auto; left: 70px; top: 10px; }
@@ -420,7 +421,13 @@ const GM = String(TEAM_JSON?.gm?.name || "Atlas").replace(/[<>&"`$\\]/g, "").sli
 AGENTS.atlas.name = GM; AGENTS.atlas.m = [...GM][0].toUpperCase();
 document.querySelector("#meetPanel .ph span").textContent = `只能看；批准在對話裡跟 ${GM} 說`;
 // 熱更新：Atlas 建好或刪掉部門後（team.json 改了），3 秒內重新載入頁面，不用手動重新整理
-if (!DEMO) { const sig = JSON.stringify(TEAM); setInterval(() => fetch("/team.json").then(r => r.json()).then(t => { if (JSON.stringify(teamOf(t)) !== sig) location.reload(); }).catch(() => {}), 3000); }
+// 招人、選座位、換座位的畫面開著時不重新載入（B6 R1）：只記下來、通知畫面更新空位，關掉畫面時才重新載入
+let teamDirty = false;
+if (!DEMO) { let sig = JSON.stringify(TEAM); setInterval(() => fetch("/team.json").then(r => r.json()).then(t => {
+  const now = JSON.stringify(teamOf(t)); if (now === sig) return;
+  if (document.querySelector(".stage")?.matches(".hiring, .picking")) { teamDirty = true; sig = now; dispatchEvent(new Event("office-team-changed")); }
+  else location.reload();
+}).catch(() => {}), 3000); }
 const LOOKS = ["male-a", "female-b", "male-c", "female-c", "male-f", "female-e", "female-f", "male-e", "female-d", "female-a", "male-b"];
 const plain = v => String(v ?? "").replace(/[<>&"]/g, "");
 const PLAN = planOffice(TEAM);
@@ -1403,8 +1410,9 @@ function renderCard() {
     parts.push(`<div class="mood"><h4>工作狀態 · 近 7 天</h4><button type="button" class="btn moodbtn" aria-expanded="${moodOpen}" title="點一下看是哪些事件算出來的">${m.icon} ${esc(m.label)}</button>${moodOpen ? `<ul>${m.reasons.map(r => `<li>${esc(r.date)} · ${esc(r.text)}${r.ref && r.ref !== "-" ? ` <span class="k">${esc(r.ref)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>`);
     const c = info.collab;
     parts.push(`<div class="collab"><h4>合作 · 近 30 天</h4>這個月合作 ${c.month} 次（派工 ${c.tasks}、直接對話 ${c.direct}）${c.peers.length ? "<br>" + c.peers.slice(0, 3).map(p => `跟 ${esc(whoName(p.id))} 合作 ${p.n} 次`).join("、") : ""}</div>`);
-    if (!DEMO && !info.session) { const say = `幫 ${a.name} 做新人訓練`;   // 待新人訓練：那句話＋複製（上班後整段拿掉）
-      parts.unshift(`<div class="pend"><h4><span class="pendtag">待新人訓練</span></h4>還沒做新人訓練，所以 Desktop 側邊欄還看不到 ${esc(a.name)}。去跟 ${GM} 說：<div class="say"><b>「${esc(say)}」</b><button type="button" class="btn primary copy" data-copy="${esc(say)}">複製</button></div></div>`); }
+    if (!DEMO && !info.session) {   // 沒有 session：那句話＋複製（上班後整段拿掉）。招進來的（有 hired_at）要做新人訓練；舊名單、搬家過來的只要開工
+      const fresh = !!a.hiredAt, say = fresh ? `幫 ${a.name} 做新人訓練` : `幫 ${a.name} 開工`;
+      parts.unshift(`<div class="pend"><h4><span class="pendtag">${fresh ? "待新人訓練" : "還沒上班"}</span></h4>${fresh ? "還沒做新人訓練" : "還沒開 session"}，所以 Desktop 側邊欄還看不到 ${esc(a.name)}。去跟 ${GM} 說：<div class="say"><b>「${esc(say)}」</b><button type="button" class="btn primary copy" data-copy="${esc(say)}">複製</button></div></div>`); }
   }
   if (a.type && cardCtx !== undefined) {   // 部門 session 的 context（server 的 /ctx）
     const k = cardCtx, c = k == null ? "" : k < 200 ? "#2fa84f" : k < 350 ? "#e0a800" : "#d64545";
@@ -1560,6 +1568,7 @@ function renderOffice() {
     const text = b?.wait_on ? "等 " + b.wait_on.map(d => `${d.id}（${whoName(d.owner)}）`).join("、") : b?.text;   // 依賴等待：「等 T1（Ben）」
     s.st.hidden = !b; s.st.className = "st " + (b?.kind || ""); s.st.textContent = b ? BUBBLE_ICON[b.kind] + text : "";
     const ns = s.tagEl.classList.toggle("nosess", !DEMO && !p?.session);
+    s.tagEl.classList.toggle("legacy", !AGENTS[id].hiredAt);   // 沒有 hired_at（舊名單、搬家過來的）：灰色時寫「還沒上班」，不是「待新人訓練」
     if (s.nosess !== ns) { s.nosess = ns; tagSize.delete(s.nameEl); }   // 名牌變寬（「待新人訓練」）：讓位要重量
     const pend = !DEMO && !!p && !p.session;   // 還沒有 session ＝ 待新人訓練：灰色材質（avatar.mjs 的第二張共用貼圖）
     if (s.pend !== pend) { s.pend = pend; paint(s.obj, pend); }
@@ -1724,7 +1733,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") document.getElementBy
 const cast = DEMO ? Object.keys(AGENTS) : ["atlas", "owner", ...staff];
 const loadChar = name => (loadChar[name] ??= loader.loadAsync(CHARS + name + ".glb"));
 // 招人畫面（hire-ui.mjs）：＋招人、S1–S4、換座位、成功彈窗。OFFICE_READONLY=1（server 不給 token）或 ?demo 時不出現
-const HIRE = initHire({ stage: document.querySelector(".stage"), camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard });
+const HIRE = initHire({ stage: document.querySelector(".stage"), camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard, teamDirty: () => teamDirty });
 Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].head && loadChar(AGENTS[id].head)])))
   .then(models => {
     cast.forEach((id, i) => makeAgent(id, models[i][0], models[i][1]));
