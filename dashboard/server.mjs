@@ -4,12 +4,14 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { officeData, directTurns } from "./work.mjs";
 import { meetingView } from "../skills/agent-dispatch/scripts/meeting.mjs";
+import { hire, moveSeat, options, storePaths, HttpError } from "./hire.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.dirname(HERE);
+const ROOT = process.env.OFFICE_ROOT ? path.resolve(process.env.OFFICE_ROOT) : path.dirname(HERE);   // 測試用：整個專案根目錄指到暫存資料夾
 const PORT = Number(process.env.OFFICE_PORT || 4545);
 const RUNTIME = process.env.OFFICE_RUNTIME ? path.resolve(process.env.OFFICE_RUNTIME) : path.join(ROOT, "runtime");   // 測試用：指到 fixture
 const KEEP = 200;
@@ -225,8 +227,54 @@ setInterval(() => {
 // 只接受本機網址：擋掉 DNS rebinding（惡意網頁把自己的網域指到 127.0.0.1 來讀事件流）
 const isLocalHost = h => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h || "");
 
+
+// ---------- 寫入（招人、換座位；J5 §8）----------
+// 預設開啟；OFFICE_READONLY=1 關掉。寫入的 API 三道 CSRF 檢查都要過：Origin 完全相等、Content-Type 是 application/json（跨站要先預檢，
+// 我們不回任何 CORS 標頭）、X-Office-Token（每次啟動隨機產生，只放在 / 回傳的 HTML 裡）。body 上限 16 KB。
+const READONLY = process.env.OFFICE_READONLY === "1";
+const TOKEN = crypto.randomBytes(32).toString("hex");
+const STORE = storePaths(ROOT, TEAM_FILE);
+const BODY_MAX = 16 * 1024;
+const ORIGINS = new Set([`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]);
+const sameToken = t => { const a = Buffer.from(String(t || "")), b = Buffer.from(TOKEN); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+const json = (res, status, obj, extra = {}) => res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extra }).end(JSON.stringify(obj));
+function writeApi(req, res, fn) {
+  if (req.method !== "POST") return json(res, 405, { error: "只接受 POST" }, { Allow: "POST" });
+  if (READONLY) return json(res, 403, { error: "這個辦公室設成唯讀（OFFICE_READONLY=1）" });
+  const deny = () => json(res, 403, { error: `請從 http://localhost:${PORT} 開辦公室再試` });
+  if (!ORIGINS.has(req.headers.origin)) return deny();
+  if (!sameToken(req.headers["x-office-token"])) return deny();
+  if (String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase() !== "application/json") return json(res, 415, { error: "Content-Type 要是 application/json" });
+  const chunks = []; let size = 0, over = false;
+  req.on("data", c => {
+    if (over) return;
+    size += c.length;
+    if (size > BODY_MAX) {   // 先回 413 再斷線（B4 m11）
+      over = true; req.pause();
+      res.on("finish", () => req.destroy());
+      return json(res, 413, { error: "資料太大（上限 16 KB）" }, { Connection: "close" });
+    }
+    chunks.push(c);
+  });
+  req.on("end", () => {
+    if (over) return;
+    let body;
+    try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return json(res, 400, { error: "格式不對" }); }
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "格式不對" });
+    try { return json(res, 201, fn(body)); }
+    catch (e) {
+      if (e instanceof HttpError) return json(res, e.status, { error: e.message });
+      console.error("寫入失敗：", e);
+      return json(res, 500, { error: "建檔失敗，什麼都沒改。詳情在 runtime/hire-log.jsonl" });
+    }
+  });
+}
+
 export const server = http.createServer((req, res) => {
   if (!isLocalHost(req.headers.host)) return res.writeHead(403).end();
+  if (req.url === "/api/hire") return writeApi(req, res, b => hire(STORE, b, { owner: "web" }));
+  if (req.url === "/api/seat") return writeApi(req, res, b => moveSeat(STORE, b, { owner: "web" }));
+  if (req.url === "/api/hire/options") return json(res, 200, options(STORE, { readonly: READONLY }));
   if (req.url === "/events") {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
     res.write(`data: ${JSON.stringify({ kind: "replay", events, online, wait: atlasWait.value })}\n\n`);
@@ -277,9 +325,9 @@ export const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return fs.createReadStream(path.join(HERE, "lineup.html")).pipe(res);
   }
-  if (req.url === "/" || req.url.startsWith("/?")) {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    return fs.createReadStream(path.join(HERE, "index.html")).pipe(res);
+  if (req.url === "/" || req.url.startsWith("/?")) {   // token 只放在這裡（meta），不快取
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(fs.readFileSync(path.join(HERE, "index.html"), "utf8").replace("</head>", `<meta name="office-token" content="${READONLY ? "" : TOKEN}">\n</head>`));
   }
   res.writeHead(404).end();
 }).listen(PORT, "127.0.0.1", () => console.log(`辦公室畫面：http://127.0.0.1:${PORT}`));

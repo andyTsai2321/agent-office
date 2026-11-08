@@ -45,7 +45,7 @@ try:
     for path, why in [("workspace/memory/2026-11-08.md", "每天的記憶"), ("memory/x.md", "每天的記憶"), ("workspace/USER.md", "總經理的個人檔"),
                       ("workspace/MEMORY.md", "總經理的個人檔"), ("workspace/IDENTITY.md", "總經理的個人檔"), ("agents/dev/IDENTITY.md", "你自己建的部門"),
                       ("agents/cto/MEMORY.md", "部門的個人檔"), ("agents/_template/NOW.md", "部門的個人檔"), ("workspace/self-improving/corrections.md", "自我改進"),
-                      ("team.json", "team.json"), ("runtime/runs/r/ledger.json", "派工紀錄"), ("agents/cto/.mcp.json", "MCP"), (".env.local", "環境變數")]:
+                      ("team.json", "team.json"), ("team.json.bak", "team.json"), ("team.json.lock", "team.json"), ("runtime/runs/r/ledger.json", "派工紀錄"), ("agents/cto/.mcp.json", "MCP"), (".env.local", "環境變數")]:
         r = commit(d, path)
         ok(f"擋下 {path}", r.returncode != 0 and why in r.stderr, r.stderr)
     for path in ["workspace/memory/2026-11-08.example.md", "agents/sales/USER.example.md", "workspace/self-improving.example/x.md", "agents/sales/x.example.md",
