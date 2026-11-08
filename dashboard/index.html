@@ -715,13 +715,16 @@ function swapHead(obj, headGltf) {
   const src = SkeletonUtils.clone(headGltf.scene);
   const oldHead = obj.getObjectByName("head-mesh"), head = src.getObjectByName("head-mesh");
   if (!oldHead?.isSkinnedMesh || !head?.isSkinnedMesh) return;
-  // 用身體那個角色的骨架與綁定資料；頭的頂點依兩邊 head 骨頭的高低差平移，接在脖子上
+  // 用身體的骨頭＋頭自己的 boneInverses、bindMatrix 綁（R7）：直接用身體的 skeleton 時，female-f 的頭綁定矩陣跟別人不同，會浮在半空。
+  // 骨頭照名字對；有任何一根在身體上找不到（換了別的素材）→ 不換頭，印警告（B4 m12）
+  const bones = head.skeleton.bones.map(b => obj.getObjectByName(b.name));
+  if (bones.some(b => !b)) { console.warn("swapHead：身體缺骨頭，不換頭", head.skeleton.bones.filter((b, i) => !bones[i]).map(b => b.name)); return; }
   obj.updateMatrixWorld(true); src.updateMatrixWorld(true);
   const at = (root) => root.getObjectByName("head").getWorldPosition(new THREE.Vector3());
   const d = at(obj).sub(at(src));
   head.geometry = head.geometry.clone();
   head.geometry.translate(d.x, d.y, d.z);
-  head.bind(oldHead.skeleton, oldHead.bindMatrix);
+  head.bind(new THREE.Skeleton(bones, head.skeleton.boneInverses), head.bindMatrix);
   oldHead.parent.add(head); oldHead.removeFromParent();
 }
 function makeAgent(id, gltf, headGltf) {
