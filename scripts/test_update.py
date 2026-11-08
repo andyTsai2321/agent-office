@@ -54,18 +54,33 @@ try:
     open(os.path.join(user, "agents/mia/.claude/settings.json"), "w").write(old_settings)
     os.symlink("../../../skills", os.path.join(user, "agents/mia/.claude/skills"))
     os.makedirs(os.path.join(user, "agents/nox/.claude")); open(os.path.join(user, "agents/nox/AGENTS.md"), "w").write("# Nox\n")   # 沒有 settings.json、沒有 skills 的部門
+    # rex：用戶直接在部門 settings.json 加了 deny（應該放 settings.local.json）；lux：skills 連結斷了（B8 U1、U2）
+    rex = json.loads(old_settings); rex.setdefault("permissions", {}).setdefault("deny", []).append("WebFetch(domain:example.invalid)")
+    os.makedirs(os.path.join(user, "agents/rex/.claude")); open(os.path.join(user, "agents/rex/.claude/settings.json"), "w").write(json.dumps(rex, ensure_ascii=False, indent=2))
+    os.makedirs(os.path.join(user, "agents/lux/.claude")); open(os.path.join(user, "agents/lux/.claude/settings.json"), "w").write(old_settings)
+    os.symlink("../../../nowhere", os.path.join(user, "agents/lux/.claude/skills"))
+    os.makedirs(os.path.join(user, "runtime"), exist_ok=True); open(os.path.join(user, "runtime/notes.txt"), "w").write("我的筆記\n")   # 被忽略的個人檔（U3 用）
     OLD = git(user, "rev-parse", "HEAD").stdout.strip()
+
+    r = update(user)
+    ok("已是最新版：說「已經是最新版」，照樣把部門設定補完（nox 補上設定、lux 的斷連結重建）", r.returncode == 0 and "已經是最新版" in r.stdout and os.path.isfile(os.path.join(user, "agents/nox/.claude/settings.json"))
+       and os.readlink(os.path.join(user, "agents/lux/.claude/skills")) == "../../../skills" and "連結斷了，已重建" in r.stdout, r.stdout + r.stderr)
+    r0 = r.stdout
+    ok("U2：rex 的 settings.json 裡用戶加的 deny 被移除時，結果裡有 ⚠️、列出那一項、說要搬到 settings.local.json",
+       "⚠️ rex" in r0 and "WebFetch(domain:example.invalid)" in r0 and "settings.local.json" in r0.split("要注意：")[1] and "⚠️ lux" not in r0, r0)
+    ok("U2：警告也在 log 裡，舊設定（含 deny）在 .bak", any("WebFetch(domain:example.invalid)" in open(os.path.join(user, "runtime", f)).read() for f in os.listdir(os.path.join(user, "runtime")) if f.startswith("update-"))
+       and any("example.invalid" in open(os.path.join(user, "agents/rex/.claude", f)).read() for f in os.listdir(os.path.join(user, "agents/rex/.claude")) if f.startswith("settings.json.bak-")))
+    ok("已是最新版：個人檔一個字都沒變、HEAD 沒變", all(tree(user)[k] == hashlib.sha1(v.encode()).hexdigest() for k, v in personal.items()) and git(user, "rev-parse", "HEAD").stdout.strip() == OLD)
     snap0 = tree(user)
 
-    ok("已是最新版：什麼都沒變", "已經是最新版" in update(user).stdout and tree(user) == snap0)
-
-    # ---------- 上游發版 B：範本設定加一個 key、CHANGELOG 新段落、一個資料轉換 ----------
+    # ---------- 上游發版 B：範本設定加一個 key、CHANGELOG 新段落、一個資料轉換；不小心用 add -f 加了 runtime/notes.txt ----------
     tpl = os.path.join(work, "agents/_template/.claude/settings.json")
     s = json.load(open(tpl)); s["_版本"] = "B"; open(tpl, "w").write(json.dumps(s, ensure_ascii=False, indent=2) + "\n")
     with open(os.path.join(work, "CHANGELOG.md"), "a") as f: f.write("\n## 測試版 B\n\n- 新增：測試用的新功能。\n")
     os.makedirs(os.path.join(work, "scripts/migrations"), exist_ok=True)
     open(os.path.join(work, "scripts/migrations/001-test.sh"), "w").write("echo ran >> runtime/m.txt\n")
-    git(work, "add", "-A"); git(work, "commit", "-qm", "B"); git(work, "push", "-q", "origin", "main")
+    os.makedirs(os.path.join(work, "runtime"), exist_ok=True); open(os.path.join(work, "runtime/notes.txt"), "w").write("上游的\n")
+    git(work, "add", "-A"); git(work, "add", "-f", "runtime/notes.txt"); git(work, "commit", "-qm", "B"); git(work, "push", "-q", "origin", "main")
     NEW = git(work, "rev-parse", "HEAD").stdout.strip()
 
     # ---------- 擋下來的情況：什麼都不變 ----------
@@ -89,6 +104,11 @@ try:
     ok("沒辦法快轉（本機有上游沒有的 commit）→ 停下、不 merge 不 reset", r.returncode == 1 and "沒辦法直接快轉" in r.stdout and tree(user) == snap0, r.stdout)
     git(user, "reset", "-q", "--keep", OLD)   # 測試自己清掉那個 commit
 
+    r = update(user, "--yes")
+    ok("U3：新版要新增的檔你這裡已經有（被忽略的 runtime/notes.txt）→ 停下、列出、檔案沒被蓋掉", r.returncode == 1 and "runtime/notes.txt" in r.stdout and tree(user) == snap0
+       and open(os.path.join(user, "runtime/notes.txt")).read() == "我的筆記\n" and git(user, "rev-parse", "HEAD").stdout.strip() == OLD, r.stdout)
+    os.rename(os.path.join(user, "runtime/notes.txt"), os.path.join(tmp, "notes-moved.txt")); snap0 = tree(user)   # 用戶照指示先搬走
+
     # ---------- 正常更新 ----------
     r = update(user, "--yes")
     out = r.stdout
@@ -97,16 +117,18 @@ try:
     after = tree(user)
     changed = sorted(k for k in set(snap0) | set(after) if snap0.get(k) != after.get(k))
     for k in personal: ok(f"個人檔一個字都沒變：{k}", snap0[k] == after[k])
-    ok("其他檔：只有被追蹤的檔、部門設定（含 .bak）、nox 補的連結、資料轉換的紀錄變了",
-       all(k in ("agents/_template/.claude/settings.json", "CHANGELOG.md", "scripts/migrations/001-test.sh", "agents/mia/.claude/settings.json", "agents/nox/.claude/settings.json", "agents/nox/.claude/skills", "runtime/m.txt", "runtime/migrations-done.txt") or k.startswith("agents/mia/.claude/settings.json.bak-") for k in changed), changed)
+    ok("其他檔：只有被追蹤的檔、部門設定（含 .bak）、資料轉換的紀錄變了",
+       all(k in ("agents/_template/.claude/settings.json", "CHANGELOG.md", "scripts/migrations/001-test.sh", "runtime/notes.txt", "runtime/m.txt", "runtime/migrations-done.txt")
+           or (k.startswith("agents/") and "/.claude/settings.json" in k) for k in changed), changed)
     new_tpl = open(os.path.join(user, "agents/_template/.claude/settings.json")).read()
-    ok("部門設定已同步成新範本", open(os.path.join(user, "agents/mia/.claude/settings.json")).read() == new_tpl and open(os.path.join(user, "agents/nox/.claude/settings.json")).read() == new_tpl)
+    ok("部門設定已同步成新範本（mia、nox、rex、lux）", all(open(os.path.join(user, f"agents/{d}/.claude/settings.json")).read() == new_tpl for d in ("mia", "nox", "rex", "lux")))
     baks = [f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]
-    ok("舊設定備份成 settings.json.bak-<時間>", len(baks) == 1 and open(os.path.join(user, "agents/mia/.claude", baks[0])).read() == old_settings)
+    ok("舊設定備份成 settings.json.bak-<時間到秒>", len(baks) == 1 and len(baks[0]) == len("settings.json.bak-20261108-142400") and open(os.path.join(user, "agents/mia/.claude", baks[0])).read() == old_settings, baks)
     ok("settings.local.json 沒動", snap0["agents/mia/.claude/settings.local.json"] == after["agents/mia/.claude/settings.local.json"])
-    ok("沒有 skills 連結的部門補上連結", os.readlink(os.path.join(user, "agents/nox/.claude/skills")) == "../../../skills")
+    ok("範本的新 key 不算用戶加的設定：這次沒有警告", "要注意：" not in out, out)
+    log1 = [f for f in os.listdir(os.path.join(user, "runtime")) if f.startswith("update-")]
     ok("資料轉換跑了一次", open(os.path.join(user, "runtime/m.txt")).read() == "ran\n" and "001-test.sh" in open(os.path.join(user, "runtime/migrations-done.txt")).read())
-    ok("印出退回指令和「請重開」，也寫進 runtime/update-*.log", f"reset --keep {OLD}" in out and "settings.json.bak-" in out and "請重開辦公室畫面" in out and any(f.startswith("update-") for f in os.listdir(os.path.join(user, "runtime"))))
+    ok("印出退回指令和「請重開」，也寫進 runtime/update-*.log", f"reset --keep {OLD}" in out and "settings.json.bak-" in out and "請重開辦公室畫面" in out and any(f"reset --keep {OLD}" in open(os.path.join(user, "runtime", f)).read() for f in log1))
     ok("git status 乾淨（個人檔、備份都不進 git）", git(user, "status", "--porcelain").stdout.strip() == "", git(user, "status", "--porcelain").stdout)
 
     # tool-guard 照樣擋封鎖網域：用部門 settings.json 裡真正的 hook 指令跑一次（不連網）
@@ -115,18 +137,35 @@ try:
         r = sh(user, "sh", "-c", hook, check=False, env={"CLAUDE_PROJECT_DIR": os.path.join(user, "agents/mia")}, inp=json.dumps({"tool_name": "WebFetch", "tool_input": {"url": url}}))
         ok(f"更新後 tool-guard：{url} → rc {rc}", r.returncode == rc, r.stderr)
 
-    # ---------- 再發一版：同一個資料轉換不會再跑 ----------
-    open(os.path.join(work, "scripts/migrations/002-test.sh"), "w").write("echo ran2 >> runtime/m.txt\n")
+    # ---------- 發版 C：範本又改、一支要等條件才會成功的資料轉換；aaa 的設定是唯讀（同步到一半失敗）。U1：修好之後重跑會補完 ----------
+    s["_版本"] = "C"; open(tpl, "w").write(json.dumps(s, ensure_ascii=False, indent=2) + "\n")
+    open(os.path.join(work, "scripts/migrations/002-needs-ok.sh"), "w").write("[ -f runtime/ok ] || { echo 'runtime/ok 不存在'; exit 1; }\necho ran2 >> runtime/m.txt\n")
     git(work, "add", "-A"); git(work, "commit", "-qm", "C"); git(work, "push", "-q", "origin", "main")
+    C = git(work, "rev-parse", "HEAD").stdout.strip()
+    aaa = os.path.join(user, "agents/aaa/.claude/settings.json"); os.makedirs(os.path.dirname(aaa)); open(aaa, "w").write(new_tpl); os.chmod(aaa, 0o444)
+    TS = {"UPDATE_TS": "20261108-150000"}
+    r = update(user, "--yes", env=TS)
+    ok("U1：同步到一半失敗 → 說「修好原因後再跑一次」，也印退回指令", r.returncode != 0 and "修好原因後再跑一次" in r.stdout and f"reset --keep {NEW}" in r.stdout and git(user, "rev-parse", "HEAD").stdout.strip() == C, r.stdout + r.stderr)
+    ok("U5：失敗時的退回指令也寫進 log", f"reset --keep {NEW}" in open(os.path.join(user, "runtime/update-20261108-150000.log")).read())
+    ok("U1：失敗那一刻，aaa 後面的部門（mia）還沒同步", open(os.path.join(user, "agents/mia/.claude/settings.json")).read() == new_tpl)
+    os.chmod(aaa, 0o644)
+    r = update(user, "--yes", env=TS)
+    ok("U1：修好後重跑 → 「已經是最新版」但接著同步（mia 變成 C）；資料轉換 002 失敗 → 停下、沒記錄", r.returncode != 0 and "已經是最新版" in r.stdout
+       and json.load(open(os.path.join(user, "agents/mia/.claude/settings.json")))["_版本"] == "C" and "002-needs-ok.sh" not in open(os.path.join(user, "runtime/migrations-done.txt")).read(), r.stdout + r.stderr)
+    abaks = sorted(f for f in os.listdir(os.path.dirname(aaa)) if f.startswith("settings.json.bak-"))
+    ok("U4：同一秒跑兩次，aaa 的備份沒被蓋掉（第二份加 -2）", abaks == ["settings.json.bak-20261108-150000", "settings.json.bak-20261108-150000-2"], abaks)
+    open(os.path.join(user, "runtime/ok"), "w").write("")
     r = update(user, "--yes")
-    ok("同一個資料轉換跑兩次只執行一次；新的會跑", r.returncode == 0 and open(os.path.join(user, "runtime/m.txt")).read() == "ran\nran2\n", r.stdout + r.stderr)
-    ok("部門設定已是最新 → 不再備份", "部門設定都是最新的" in r.stdout and len([f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]) == 1)
+    ok("U1：再修好重跑 → 002 跑了一次、有記錄；001 沒有再跑", r.returncode == 0 and open(os.path.join(user, "runtime/m.txt")).read() == "ran\nran2\n" and "002-needs-ok.sh" in open(os.path.join(user, "runtime/migrations-done.txt")).read(), r.stdout + r.stderr)
+    r = update(user, "--yes")
+    ok("全部做完之後再跑：部門設定都是最新的、不再備份、不再跑資料轉換", r.returncode == 0 and "部門設定都是最新的" in r.stdout and open(os.path.join(user, "runtime/m.txt")).read() == "ran\nran2\n"
+       and len([f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]) == 2)
 
     # ---------- 照印出來的指令退回（退回到 A：第一次更新印的那組） ----------
     cmds = [l.strip() for l in out.split("要退回更新前的版本：")[1].split("\n")[1:] if l.strip().startswith(("git ", "cp "))]
     for c in cmds: sh(user, "sh", "-c", c)
     ok("退回：HEAD 回到更新前", git(user, "rev-parse", "HEAD").stdout.strip() == OLD)
-    ok("退回：部門設定還原成舊的", open(os.path.join(user, "agents/mia/.claude/settings.json")).read() == old_settings)
+    ok("退回：部門設定還原成舊的", all(open(os.path.join(user, f"agents/{d}/.claude/settings.json")).read() == old_settings for d in ("mia", "rex", "lux", "nox")))
     back = tree(user)
     for k in personal: ok(f"退回後個人檔還是一樣：{k}", back[k] == snap0[k])
 finally:

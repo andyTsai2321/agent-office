@@ -92,14 +92,16 @@ bash scripts/update.sh
 
 1. **先檢查**：在不在 `main`、被 git 追蹤的檔有沒有被你改過。有改過就停下來列出檔案，什麼都不動。
 2. **辦公室畫面還開著**：會先問你要不要繼續。
-3. **列出這次會更新什麼**：commit 清單，加上 `CHANGELOG.md` 新的段落。已經是最新版就結束。
-4. **拉新版**：`git pull --ff-only`。不能直接快轉時會停下來說原因，不會自動 merge 或 reset。
+3. **列出這次會更新什麼**：commit 清單，加上 `CHANGELOG.md` 新的段落。新版要加進 git 的檔，你這裡已經有同名的（多半是你的個人檔）→ 停下來列出，請你先搬走。
+4. **拉新版**：`git pull --ff-only`。不能直接快轉時會停下來說原因，不會自動 merge 或 reset。已經是最新版就跳過這步，但照樣檢查 5–7 有沒有做完。
 5. **補範本**：補上新版多出來的範本檔（`scripts/init-local.sh`，已經有的檔不動）。
-6. **同步部門設定**：把各部門的 `.claude/settings.json` 換成新範本（裡面有封鎖網域的 hook）。舊的先備份成 `settings.json.bak-<時間>`。
+6. **同步部門設定**：把各部門的 `.claude/settings.json` 換成新範本（裡面有封鎖網域的 hook）。舊的先備份成 `settings.json.bak-<時間>`。舊檔裡有範本沒有的設定（例如你自己加的 deny）時，會在最後的「要注意」列出來，請搬到 `settings.local.json`。
 7. **資料轉換**：跑這次版本要做的資料轉換（`scripts/migrations/`，每支只跑一次）。
 8. **印結果**：印出更新前後的版本和退回指令，同一份也存在 `runtime/update-<時間>.log`。
 
 跑完請**重開辦公室畫面和總經理的對話**，新版才會生效。
+
+**中途失敗**：照它印的原因修好，再跑一次 `bash scripts/update.sh`，會接著把剩下的步驟做完；或照印出的指令退回。失敗時的輸出和退回指令也存在 `runtime/update-<時間>.log`。
 
 **不會被動到的檔**：
 
@@ -215,7 +217,7 @@ cp <專案資料夾>/agents/<id>/.claude/settings.json.bak-<時間> <專案資�
 
 - `scripts/tool-guard.py` 會在每次工具呼叫前檢查：`WebFetch` 的網址、Playwright 這類 MCP 工具、`curl`／`python`／`node` 這類網路指令裡出現封鎖網域，就擋下來。
 - 已經接在 `workspace/.claude/settings.json` 和部門範本的 `.claude/settings.json`：hook 用 `git rev-parse` 找 repo 根目錄，所以資料夾搬到哪、session 開在哪一層都找得到。**找不到 `scripts/tool-guard.py` 時不會把所有工具都擋住**，只會在每次工具呼叫顯示一行「tool-guard 找不到…這次沒有檢查封鎖網域」；看到這行就要修。取捨：hook 壞掉時寧可讓 session 還能用、但看得到警告，所以重要的封鎖要再加一道 `permissions.deny`（見最後一點）。**這次升級之前就建好的部門**，請把 `agents/_template/.claude/settings.json` 複製到那個部門的 `.claude/` 裡。
-- 這是工具層的一道防線，不是安全邊界。很重要的封鎖，請同時在 settings 的 `permissions.deny` 加 `WebFetch(domain:<網域>)`。
+- 這是工具層的一道防線，不是安全邊界。很重要的封鎖，請同時在 **`settings.local.json`**（`workspace/.claude/` 和每個部門的 `.claude/` 各一份）的 `permissions.deny` 加 `WebFetch(domain:<網域>)`。不要加在 `settings.json`：更新時它會被換成範本。
 
 ## 從舊版升級（2026-11-08 以前裝的）
 
