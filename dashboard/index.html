@@ -1388,6 +1388,7 @@ function onLive(e, replay) {
     case "dispatch":   // 臨時 sub-agent（部門工作走 ./dept，見 dept_busy）
       ev("SubagentStart", "atlas", `開臨時幫手 ${esc(e.agent)}：${esc(e.desc)}`, false, e.ts);
       break;
+    case "session": if (fx) pollOffice(); return;   // 有人的 session 剛出現（新人訓練完）：馬上重讀，不等 15 秒，灰色的人變亮
     case "dept_busy": {   // 部門 session 開工／交卷（./dept send 的鎖）
       const who = byType[e.agent];
       if (!who || !state[who]) break;

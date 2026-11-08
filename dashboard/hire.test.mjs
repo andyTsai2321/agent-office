@@ -272,6 +272,21 @@ const post = (S, url, data, h = {}) => fetch(S.base + url, { method: "POST", hea
       assert.equal(opt.seats.taken["B-1"] === "ann" || opt.seats.taken["B-1"] === "bob", true); assert.equal(opt.readonly, false);
       assert.equal((await post(S, "/api/seat", { id: "kai", seat: "B-8" })).status, 201);
     });
+    await ok("上班：agents/<id> 的 session 紀錄一出現，/events 在 5 秒內推 {kind:session}，/api/office 的 session 變 true", async () => {
+      const off = async () => (await (await fetch(S.base + "/api/office")).json()).people?.kai?.session;
+      assert.equal(await off(), false);
+      const ctl = new AbortController(), res = await fetch(S.base + "/events", { signal: ctl.signal }), rd = res.body.getReader();
+      await rd.read();   // replay
+      const dir = path.join(root, ".claude/projects", path.join(root, "agents", "kai").replace(/[^A-Za-z0-9]/g, "-"));
+      fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "s1.jsonl"), JSON.stringify({ type: "user", message: { content: "hi" }, timestamp: new Date().toISOString() }) + "\n");
+      const t0 = Date.now(); let got = false, buf = "";
+      while (!got && Date.now() - t0 < 5000) {
+        const r = await Promise.race([rd.read(), new Promise(ok => setTimeout(() => ok({}), 5000 - (Date.now() - t0)))]);
+        if (r.value) buf += Buffer.from(r.value).toString(); got = /"kind":"session","agent":"kai"/.test(buf);
+      }
+      ctl.abort();
+      assert.ok(got, buf.slice(0, 300)); assert.equal(await off(), true);
+    });
     await ok("重開 server 後，舊 token → 403", async () => {
       const S2 = await startServer(root);
       try { assert.equal((await post({ ...S2, token: S.token }, "/api/seat", { id: "kai", seat: "B-7" })).status, 403); } finally { S2.child.kill(); }

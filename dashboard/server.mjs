@@ -200,7 +200,8 @@ function follow(name, file, toEvents) {
 }
 function pollDept(d) {
   const file = latest(projOf(path.join(ROOT, "agents", d)));
-  if (file && tails.get(d)?.file !== file) {   // 第一次看到這個 session：看最後一段紀錄判斷他是不是正在回話
+  if (file && tails.get(d)?.file !== file) {   // 第一次看到這個 session：通知畫面馬上重讀（新人訓練完 5 秒內變亮），再看最後一段紀錄判斷他是不是正在回話
+    push({ kind: "session", agent: d, ts: new Date().toISOString() });
     let busy = false;
     for (const o of tailRecords(file)) { if (isTurnStart(o)) busy = true; else if (o.type === "assistant" && o.message?.stop_reason === "end_turn") busy = false; }
     for (const e of busyEvent(d, busy, "處理中", new Date().toISOString())) push(e);
