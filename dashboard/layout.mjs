@@ -1,9 +1,10 @@
 // 辦公室版面（R6 科技公司風：長條併桌）：純函式，瀏覽器（index.html）和 node 測試（layout.test.mjs）共用同一份。
 // 整層暖色橡木地板；4～8 人一座的長條併桌島（一個部門坐一座）；北牆一排玻璃獨立辦公室（最多 4 間）；
 // 東北角 8 人會議室、西北角茶水間、西邊遊戲角＋閱覽角、東邊休息區、2 座電話亭；前排老闆和總經理共用一張白桌。
-// 最多 20 人。樓層南邊界跟著桌島列數縮放（1 列：36×19.5m；2 列：36×25m）。每個座位都有固定的座位碼（桌島字母-編號，例如 B-3）。
+// 最多 20 人。樓層南邊界跟著桌島列數縮放（1 列：36×19.5m；2 列：36×25m）。每個座位都有固定的座位碼（桌島字母-編號，例如 B-3），
+// 位置不看人數（J5 §5）。注意：hire-v1 起座位號改成北 1–4、南 5–8（R6 原本是南北交錯），R6 之後手寫過 seat 的 team.json 會換位子。
 
-export const MAX_PEOPLE = 20, ISLAND_MAX = 8, SIDE_MIN = 2, SEAT_W = 1.8, DEPTH = 1.6, SEAT_OFF = 1.25;
+export const MAX_PEOPLE = 20, ISLAND_MAX = 8, SEAT_W = 1.8, DEPTH = 1.6, SEAT_OFF = 1.25;
 export const GAP_X = 2.4, ROW_PZ = 5.4, PER_ROW = 2, CX = 0, Z_LEAD = -4.4, Z_ROW0 = 0.6;
 export const X0 = -18, X1 = 18, Z0 = -13;
 export const OFFICES = [[-10, -5], [-5, 0], [0, 5], [5, 10]], OFF_Z = [-13, -6.5];
@@ -13,64 +14,98 @@ export const COLORS = ["#8b5cf6", "#2f80ed", "#e05297", "#e5603f", "#a0785a", "#
 export const EXEC_COLOR = "#4d7c0f";
 const ID_OK = /^[a-z0-9-]+$/, RESERVED = new Set(["atlas", "owner"]);
 const plain = v => String(v ?? "").replace(/[<>&"]/g, "");
-const LETTERS = "ABCDEFGH";
+const SIDE = 4;   // 每座桌島一側 4 位
+const OFFICE_CODES = ["O-1", "O-2", "O-3", "O-4"];
+let warn = m => console.warn("[layout] " + m);
+export const setWarn = f => { warn = f; };   // 測試用
+// 座位碼正規化：B-3 → B-3、O1／o-1 → O-1；不存在的碼 → null
+export function normSeat(v) {
+  const m = /^\s*([A-DO])-?([1-8])\s*$/i.exec(String(v ?? ""));
+  if (!m) return null;
+  const L = m[1].toUpperCase(), n = +m[2];
+  return L === "O" ? (n <= 4 ? "O-" + n : null) : `${L}-${n}`;
+}
+// 4 座桌島的固定格位：第 i 座在第 floor(i/2) 列，左右各一座（x = ±(GAP_X/2 + 3.6)）。fill：自動補位的順序（同一欄先北後南，面對面坐）
+export const ISLAND_SLOTS = [0, 1, 2, 3].map(i => {
+  const letter = "ABCD"[i], row = Math.floor(i / 2), len = SIDE * SEAT_W, cx = (i % 2 ? 1 : -1) * (GAP_X / 2 + len / 2), cz = +(Z_ROW0 + row * ROW_PZ).toFixed(2);
+  const seats = [];
+  for (let col = 0; col < SIDE; col++) for (const north of [true, false]) seats.push({ code: `${letter}-${north ? col + 1 : SIDE + col + 1}`,
+    at: [+(cx + (col - (SIDE - 1) / 2) * SEAT_W).toFixed(2), +(cz + (north ? -SEAT_OFF : SEAT_OFF)).toFixed(2), north ? 0 : Math.PI], lift: +((SIDE - 1 - col) * 0.5).toFixed(2), north });
+  return { id: "island" + letter, letter, i, row, side: SIDE, len, cx, cz, seats, fill: seats.map(q => q.code) };
+});
+export const SEAT_CODES = [...ISLAND_SLOTS.flatMap(s => s.fill), ...OFFICE_CODES];
+// 外型（R7）：Kenney Mini Characters 12 個模型的頭和身體可以任意組合；服裝 8 色、膚色 4 色。畫面和 server 檢查共用這一份
+export const MODELS = ["male", "female"].flatMap(g => "abcdef".split("").map(c => `${g}-${c}`));
+export const OUTFIT_COLORS = ["#34507a", "#6b9bd1", "#3e7d5e", "#d9a23a", "#c2553f", "#7e5aa8", "#3e434b", "#e9e1d3"];
+export const OUTFIT_NAMES = ["海軍藍", "天空藍", "森林綠", "芥末黃", "磚紅", "梅紫", "炭灰", "燕麥白"];
+export const SKIN_TONES = ["#f5cdb0", "#e3a87f", "#b57550", "#7a4a32"];
+export const SKIN_NAMES = ["淺", "自然", "小麥", "深"];
+// 調色盤格子（"列:欄"）：每個模型的皮膚格（頭和身體同一格）、上衣格。逐格驗過（R7）
+export const SKIN_SW = { "male-a": "3:6", "male-b": "3:7", "male-c": "3:7", "male-d": "3:7", "male-e": "3:7", "male-f": "3:5",
+  "female-a": "3:6", "female-b": "3:7", "female-c": "3:5", "female-d": "3:7", "female-e": "3:7", "female-f": "3:7" };
+export const TOP_SW = { "male-a": "2:1", "male-b": "2:4", "male-c": "2:5", "male-d": "3:0", "male-e": "3:4", "male-f": "2:1",
+  "female-a": "2:7", "female-b": "2:2", "female-c": "2:5", "female-d": "3:1", "female-e": "3:4", "female-f": "3:0" };
+// look = { head, body, outfit 0–7, skin 0–3（選填） }；不合法 → null（畫面退回 model 或輪流分配）
+export function validLook(l) {
+  if (!l || typeof l !== "object" || !MODELS.includes(l.head) || !MODELS.includes(l.body) || !(Number.isInteger(l.outfit) && l.outfit >= 0 && l.outfit < OUTFIT_COLORS.length)) return null;
+  if (l.skin != null && !(Number.isInteger(l.skin) && l.skin >= 0 && l.skin < SKIN_TONES.length)) return null;
+  return { head: l.head, body: l.body, outfit: l.outfit, ...(l.skin != null ? { skin: l.skin } : {}) };
+}
 
 export function planOffice(team) {
   const depts = (Array.isArray(team) ? team : []).filter(d => d && typeof d === "object");
   const seen = new Set(), people = [];
   depts.forEach((d, di) => { for (const p of Array.isArray(d.people) ? d.people : []) {
     if (!p || typeof p !== "object" || !ID_OK.test(p.id || "") || RESERVED.has(p.id) || seen.has(p.id) || people.length >= MAX_PEOPLE) continue;
-    seen.add(p.id); people.push({ ...p, dept: plain(d.name), deptIndex: di });
+    seen.add(p.id); people.push({ ...p, look: validLook(p.look), dept: plain(d.name), deptIndex: di });
   } });
   const who = {}, seats = [];
-  // 獨立辦公室：前 4 個 "office": true 的人
-  const execs = people.filter(p => p.office === true).slice(0, OFFICES.length);
+  // 座位碼（J5 §5、R7）：桌島 A 前排左、B 前排右、C 後排左、D 後排右，每座固定 8 位：北側從西到東 1–4、南側 5–8。
+  // 位置和座位碼都不看人數；辦公室 O-1～O-4（也接受 O1）。先放有寫 seat 的人（撞號：名單上先出現的拿到），再照名單補沒寫的人。
+  const islands = ISLAND_SLOTS.map(s => ({ ...s, seats: s.seats.map(q => ({ ...q })), depts: [], n: 0 }));
+  const free = new Map([...islands.flatMap(s => s.seats.map(q => [q.code, null])), ...OFFICES.map((_, i) => ["O-" + (i + 1), null])]);
+  const want = p => { const c = normSeat(p.seat); if (p.seat != null && !c) warn(`座位碼 ${p.seat} 不存在（${p.id}）`); return c; };
+  const wantsOffice = p => { const c = normSeat(p.seat); return c ? c.startsWith("O-") : p.office === true; };
+  const put = (p, code) => free.set(code, p);
+  for (const p of people) { const c = want(p); if (c) { if (free.get(c) === null) put(p, c); else warn(`座位 ${c} 已經有人，${p.id} 改用自動分配`); } }
+  const placed = new Set([...free.values()].filter(Boolean));
+  // 沒寫（或撞號）的人：想要辦公室的先拿第一間空的；沒有了就坐桌島（第 5 個標 office 的人）
+  const rest = people.filter(p => !placed.has(p));
+  const autoIsl = rest.filter(p => { if (!wantsOffice(p)) return true; const c = OFFICE_CODES.find(c => free.get(c) === null); if (!c) return true; put(p, c); return false; });
+  // 桌島（M4）：① 同部門前一位「沒寫 seat 的人」那一座的第一個空位；② 下一座還沒有「沒寫 seat 的人」的島；③ 照固定順序第一個空位。
+  // 島的選擇只看沒寫 seat 的人，所以新增一個自己選空位的人，不會讓任何人換位子（layout.test.mjs 的隨機測試）
+  const deptIsl = new Map(), autoUsed = new Set();
+  const firstFree = s => s.fill.find(c => free.get(c) === null);
+  for (const p of autoIsl) {
+    const cands = [deptIsl.get(p.deptIndex), ...islands.filter(s => !autoUsed.has(s.i)), ...islands].filter(s => s && firstFree(s));
+    if (!cands.length) continue;   // 32 個位子 ≥ 20 人，不會發生
+    put(p, firstFree(cands[0])); deptIsl.set(p.deptIndex, cands[0]); autoUsed.add(cands[0].i);
+  }
   const rooms = OFFICES.map(([x0, x1], i) => {
-    const p = execs[i], cx = (x0 + x1) / 2, r = { id: p ? "exec-" + p.id : "spare-office" + i, kind: p ? "exec" : "spare", x0, x1, z0: OFF_Z[0], z1: OFF_Z[1], cx, side: "N", wall: "glass",
+    const code = "O-" + (i + 1), p = free.get(code), cx = (x0 + x1) / 2, r = { id: p ? "exec-" + p.id : "spare-office" + i, kind: p ? "exec" : "spare", code, x0, x1, z0: OFF_Z[0], z1: OFF_Z[1], cx, side: "N", wall: "glass",
       title: p ? p.dept : (i % 2 ? "電話間" : "專注室"), color: p ? EXEC_COLOR : null,
       door: { in: [cx + 1.6, OFF_Z[1] - 0.6], out: [cx + 1.6, OFF_Z[1] + 0.6], gap: 0.6, x: cx + 1.6 }, seats: [], aisle: cx + 1.6 };
     const at = [+(cx - 0.6).toFixed(2), OFF_Z[0] + 2.4, 0];
     r.seats = [at];
-    seats.push({ code: "O-" + (i + 1), at, island: null, room: r.id, person: p ? p.id : null });
-    if (p) who[p.id] = { ...p, home: at, room: r.id, color: EXEC_COLOR, office: true, seat: "O-" + (i + 1), lift: 0 };
+    seats.push({ code, at, island: null, room: r.id, person: p ? p.id : null });
+    if (p) who[p.id] = { ...p, home: at, room: r.id, color: EXEC_COLOR, office: true, seat: code, lift: 0 };
     return r;
   });
-  // 部門分組（同部門連續的人；超過 8 人切成 8 人一組），first-fit 裝進桌島：一個部門不拆開，20 人最多 4 座（2 列）
-  // ponytail: 原型用 next-fit；1、8、1、8、1 這種名單會排出 5 座（3 列），first-fit 保證 20 人 ≤ 4 座
-  const groups = [];
-  for (const p of people) if (!who[p.id]) { const g = groups.at(-1); if (g && g.deptIndex === p.deptIndex && g.list.length < ISLAND_MAX) g.list.push(p); else groups.push({ dept: p.dept, deptIndex: p.deptIndex, list: [p] }); }
-  const bins = [];
-  for (const g of groups) { const b = bins.find(b => b.n + g.list.length <= ISLAND_MAX); if (b) { b.gs.push(g); b.n += g.list.length; } else bins.push({ gs: [g], n: g.list.length }); }
-  if (!bins.length) bins.push({ gs: [], n: 0 });   // 0 人：還是擺一座 4 人空桌島
+  // 畫幾座：畫到最後一座有人的島，再多畫一座空島（最多 4 座；0 人只畫 A）
+  const used = islands.filter(s => s.seats.some(q => free.get(q.code))).map(s => s.i);
+  islands.length = Math.min(ISLAND_SLOTS.length, (used.length ? Math.max(...used) : -1) + 2);
   const deptColor = {};
-  const islands = bins.map((b, i) => {
-    const side = Math.max(SIDE_MIN, Math.ceil(b.n / 2)), len = side * SEAT_W;
-    for (const g of b.gs) deptColor[g.deptIndex] ??= COLORS[Object.keys(deptColor).length % COLORS.length];
-    return { id: "island" + LETTERS[i], letter: LETTERS[i], i, side, len, n: b.n, depts: b.gs.map(g => ({ name: g.dept, n: g.list.length, color: deptColor[g.deptIndex] })), list: b.gs.flatMap(g => g.list) };
-  });
-  for (let r = 0; r * PER_ROW < islands.length; r++) {   // 一列 2 座、中間留走道；只有 1 座的列置中；列往南加
-    const row = islands.slice(r * PER_ROW, r * PER_ROW + PER_ROW), z = Z_ROW0 + r * ROW_PZ;
-    if (row.length === 1) row[0].cx = CX; else { row[0].cx = CX - GAP_X / 2 - row[0].len / 2; row[1].cx = CX + GAP_X / 2 + row[1].len / 2; }
-    for (const s of row) { s.cz = z; s.row = r; }
-  }
   for (const s of islands) {
-    // 座位：第 k 個位子 → 第 floor(k/2) 欄；k 偶數坐北側（面向南），奇數坐南側（面向北）。同部門先面對面、再往東延伸
-    s.seats = Array.from({ length: s.side * 2 }, (_, k) => {
-      const col = Math.floor(k / 2), north = k % 2 === 0;
-      return { code: `${s.letter}-${k + 1}`, at: [+(s.cx + (col - (s.side - 1) / 2) * SEAT_W).toFixed(2), +(s.cz + (north ? -SEAT_OFF : SEAT_OFF)).toFixed(2), north ? 0 : Math.PI],
-        lift: +((s.side - 1 - col) * 0.5).toFixed(2), north };
-    });
-    // team.json 的 seat：在自己這座桌島裡指定座位碼（例如 "B-3"）。指定的位子空著才換過去；跨桌島的指定不採用（同部門要坐同一座）
-    const taken = new Map();
-    for (const p of s.list) { const k = s.seats.findIndex(q => q.code === p.seat); if (k >= 0 && !taken.has(k)) taken.set(k, p); }
-    const rest = s.list.filter(p => ![...taken.values()].includes(p));
-    s.seats.forEach((q, k) => { if (!taken.has(k) && rest.length) taken.set(k, rest.shift()); });
-    s.seats.forEach((q, k) => {
-      const p = taken.get(k) || null;
-      q.person = p ? p.id : null;
+    const by = new Map();
+    for (const q of s.seats) { const p = free.get(q.code); q.person = p ? p.id : null; if (p) by.set(p.deptIndex, (by.get(p.deptIndex) || { name: p.dept, n: 0, di: p.deptIndex })).get(p.deptIndex).n++; }
+    s.depts = [...by.values()].sort((a, b) => b.n - a.n || a.di - b.di);   // 部門牌＝島上人數最多的部門
+    for (const d of s.depts) d.color = deptColor[d.di] ??= COLORS[Object.keys(deptColor).length % COLORS.length];
+    s.n = s.seats.filter(q => q.person).length;
+    for (const q of s.seats) {
       seats.push({ code: q.code, at: q.at, island: s.id, room: null, person: q.person });
-      if (p) { const color = s.depts.find(d => d.name === p.dept)?.color || COLORS[0]; who[p.id] = { ...p, home: q.at, room: s.id, color, office: false, seat: q.code, lift: q.lift }; }
-    });
+      const p = free.get(q.code);
+      if (p) who[p.id] = { ...p, home: q.at, room: s.id, color: deptColor[p.deptIndex], office: false, seat: q.code, lift: q.lift };
+    }
   }
   const lead = { owner: [CX - 0.8, Z_LEAD, 0], atlas: [CX + 0.8, Z_LEAD, 0] };
   seats.push({ code: "L-1", at: lead.owner, island: null, room: null, person: "owner" }, { code: "L-2", at: lead.atlas, island: null, room: null, person: "atlas" });

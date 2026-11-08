@@ -66,7 +66,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
   - 紀錄在 `runtime/runs/<run>/meeting/`：議程、每人的發言、`transcript.jsonl`（每一行都有實際 token 數）、`plan.md`／`plan.json`。
 - **看部門在做什麼：** 點側欄的那個 session，就是他完整的工作過程。
 - **辦公室畫面：** 跟 Atlas 說「打開辦公室畫面」，他會用 Desktop 的預覽窗格開 http://localhost:4545/（設定在 `workspace/.claude/launch.json`）。
-  - 版面是科技公司風的「長條併桌」：整層暖色木地板，一個部門坐一座 4～8 人的長條桌島（桌上有部門色牌、桌島吊牌寫部門名）；你和 Atlas 坐前排共用一張白桌；北牆一排玻璃獨立辦公室（4 間），東北角 8 人會議室，還有茶水間、遊戲角、閱覽角、休息區、2 座電話亭，空地放站立討論桌和植栽。窗外是城市景。17 點以後是黃昏光線（網址加 `?t=day`／`?t=dusk` 可以指定）；
+  - 版面是科技公司風的「長條併桌」：整層暖色木地板，4 座固定位置的 8 人長條桌島 A–D（桌上有部門色牌、桌島吊牌寫島上人最多的部門）；你和 Atlas 坐前排共用一張白桌；北牆一排玻璃獨立辦公室（4 間），東北角 8 人會議室，還有茶水間、遊戲角、閱覽角、休息區、2 座電話亭，空地放站立討論桌和植栽。窗外是城市景。17 點以後是黃昏光線（網址加 `?t=day`／`?t=dusk` 可以指定）；
   - 做事時人物都坐在自己的座位；手上有工作的人不會起來閒逛；老闆、Atlas 和 `team.json` 標 `office` 的人有自己的辦公室，閒著時大約每 4 分鐘才出來走一次；
   - 每個人頭上的泡泡來自派工帳本：⌨ 做事中（任務編號＋標題）、⏳ 等 Atlas 驗收、⛔ 卡住（blocked 和原因）；
   - 左邊是名冊（外圈綠：工作中、黃：卡住或等人、灰：閒著；還沒開 session 的人整顆灰色），右上是小地圖（點一下鏡頭跳過去，「重設視角」回全景）；
@@ -91,11 +91,36 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 
 名字和人設都由你決定。Atlas 會照你的回答，把每個人寫進 `agents/<id>/`。
 
+## 招人、換座位、離職（寫入名單）
+
+辦公室的 server 可以改名單（`team.json`）和建 `agents/<id>/`，這個功能**預設開啟**。
+
+- **關掉**：啟動時設 `OFFICE_READONLY=1`。這時所有寫入的 API 都回 403。
+- **誰能寫**：只有從 http://localhost:4545 開的辦公室頁面。server 只聽本機，而且每次都檢查四件事：
+  - 網址（Host、Origin）是本機；
+  - `Content-Type` 是 `application/json`；
+  - 帶著每次啟動時隨機產生的 token；
+  - 資料不超過 16 KB。
+- **API**：
+  - `GET /api/hire/options`：職缺、外型選項、座位。
+  - `POST /api/hire`：招人。從 `agents/_template` 建資料夾、填好佔位字，加進 `team.json`。
+  - `POST /api/seat`：換座位。
+- **職缺**：放在 `templates/roles.json`。
+- **失敗時**：任何一步失敗都會回復成「什麼都沒改」。寫入紀錄在 `runtime/hire-log.jsonl`。
+- **網頁不能做的事**：不能刪檔，不能寫 `agents/`、`team.json*`、`runtime/hire-log.jsonl` 以外的地方，也不執行任何指令。
+- **Atlas 改名單**：一律用 `node scripts/team-edit.mjs seats | add '<json>' | seat <id> <座位碼> | remove <id>`，跟網頁用同一把鎖（`team.json.lock`），兩邊才不會互相蓋掉。
+- **招進來的人**：在 Atlas 做完「新人訓練」、開了 session 之前，是灰色的。
+- **畫面**：辦公室右上角「＋ 招人」：招人卡 → 捏外型（臉、身體、服裝 8 色、膚色 4 色）→ 選座位 → 確認。招好的人是灰色的，名牌寫「待新人訓練」，畫面會給你一句話（「幫 <名字> 做新人訓練」）讓你複製給 Atlas。點人物的資訊卡可以「換座位」，也可以複製「幫 <名字> 辦離職」。選座位時可以用滑鼠滾輪拉近。
+
 ## 不經過訪談、手動建一個部門
+
+最簡單：`node scripts/team-edit.mjs add '{"role":"custom","id":"kai","name":"Kai","dept":"行政部","title":"Executive Assistant","does":"會議紀錄、信件草稿","not":"不寄信","soul":"細心","seat":"A-1"}'`。這一步會建好資料夾、加進名單。
+
+完全手動的話：
 
 1. `cp -R agents/_template agents/<id>`。`<id>` 只能用小寫英文、數字和 `-`；一定要用 `cp -R`，才會保留 `.claude/skills` 這個連結。
 2. 把每個檔裡的 `<名字>`、`<部門>`、`<職稱>`、`<id>`、`<填：…>` 換成實際內容。
-3. 在 `team.json` 加一筆：
+3. 在 `team.json` 加一筆（辦公室 server 開著的時候，不要手動改，改用上面的腳本）：
 
    ```json
    { "departments": [
@@ -105,7 +130,24 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
    ] }
    ```
 
-   `model` 是辦公室裡的外型，可以省略。部門照名單順序入座：一個部門坐一座長條桌島（4～8 人；超過 8 人的部門才會分到兩座），小部門會併在同一座，最多 20 人；樓層會跟著人數變大。每個座位都有固定的座位碼（例如 `B-3`）：可以在那個人的資料加 `"seat": "B-3"` 指定他坐桌島上的哪個位子（要在他自己部門的那一座）。加 `"office": true` 的人（例如 CTO）坐北牆的玻璃辦公室，不佔桌島座位；辦公室有 4 間，給前 4 個標的人。沒人用的辦公室會變成專注室、電話間。
+   `model` 是辦公室裡的外型，可以省略。
+
+   **座位**：辦公室有 4 座長條桌島：A 前排左、B 前排右、C 後排左、D 後排右。每座固定 8 個位子，北側從西到東是 1–4，南側是 5–8。座位碼寫成「桌島字母-號碼」，例如 `B-3`，位置不會跟著人數變。
+
+   - 指定座位：在那個人的資料加 `"seat": "B-3"`。任何空位都可以，別的部門那座島也行。
+   - 沒寫 `seat` 的人照名單順序自動入座：先坐同部門前一個人那座島，否則坐下一座還沒人的島；4 座都有人了，就照固定順序找第一個空位。
+   - 兩個人寫了同一個座位：名單上先出現的人拿到，另一個人改成自動分配。
+   - 新增一個自己選空位的人，不會讓別人換位子。但移除一個人或換座位會空出位子，沒寫 `seat` 的人可能會補進去。想讓位子完全固定，就每個人都寫 `seat`。
+   - 畫面畫到最後一座有人的桌島，再多畫一座空島。用到第 2 座以後，樓層會往南加一排。
+   - 最多 20 人。
+   - **注意**：座位號在 hire-v1 改成北 1–4、南 5–8（R6 原本是南北交錯）。你如果在那之前手寫過 `seat`，那個人會換到另一個位子。
+
+   **獨立辦公室**：加 `"office": true` 的人（例如 CTO）坐北牆的玻璃辦公室，不佔桌島的位子。
+
+   - 辦公室有 4 間，座位碼 `O-1`～`O-4`（寫 `O1` 也可以）。
+   - 寫了 `"seat": "O-2"` 就坐那一間；沒寫的，給前幾間空的。
+   - 第 5 個標 `office` 的人坐桌島。
+   - 沒人用的辦公室會變成專注室、電話間。
 4. 在 Desktop 開 session：資料夾選 `agents/<id>/`，名稱用 `<名字>｜<部門>`，權限模式跟 Atlas 同一類。
 
 ## 哪些檔案不進 git
@@ -175,7 +217,7 @@ git clone --depth 1 https://github.com/andyTsai2321/agent-office.git
 ## 測試
 
 ```bash
-python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
+python3 scripts/test_git_guard.py && python3 scripts/test_tool_guard.py && python3 scripts/migrate/test_migrate.py && node dashboard/derive.test.mjs && node dashboard/wait.test.mjs && node skills/agent-dispatch/scripts/meeting.test.mjs && node dashboard/layout.test.mjs && node dashboard/hire.test.mjs && node dashboard/mood.test.mjs && node dashboard/work.test.mjs && python3 skills/agent-dispatch/scripts/ledger_test.py && node --test skills/self-improving/report.test.mjs
 node dashboard/office.e2e.mjs   # 需要 Playwright（會用 ~/.npm/_npx 裡的那一份，或設 PLAYWRIGHT_PATH）
 ```
 

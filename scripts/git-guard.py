@@ -9,7 +9,7 @@ import re, subprocess, sys
 
 # 個人資料的路徑（跟 .gitignore 同一份清單；.gitignore 擋得住 git add，擋不住 git add -f 或之前就被追蹤的檔）
 PATH_RULES = [
-    (r"^team\.json$", "部門名單（team.json）有你的人名"),
+    (r"^team\.json(\.(bak|tmp|lock))?$", "部門名單（team.json 和它的備份、暫存、鎖檔）有你的人名"),
     (r"^office\.json$", "個人設定"),
     (r"^workspace/(USER|MEMORY|IDENTITY|ROUTINE|AGENTS\.local)\.md$", "總經理的個人檔"),
     (r"(^|/)memory/", "每天的記憶"),

@@ -5,6 +5,7 @@ runtime/
 
 # ---- 個人資料：一律不進 git（範本是 *.example.*，第一次跑 scripts/init-local.sh 才複製成真正的檔案） ----
 team.json
+team.json.*
 office.json
 workspace/USER.md
 workspace/MEMORY.md

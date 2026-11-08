@@ -152,7 +152,6 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .tag .st.wait { background: #fff4d6; color: #7a4b00; border-left-color: #f59e0b; font-weight: 600; }
 .tag .st.blocked { background: #ffe1e1; color: #8a1c1c; border-left-color: #dc2626; font-weight: 600; }
 .tag .st[hidden] { display: none; }
-.tag.nosess .name { filter: grayscale(.9); opacity: .6; }
 .tag.hid, .room-tag.hid { display: none; }
 .rail { position: absolute; left: 10px; top: 10px; max-height: calc(100% - 20px); z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 8px 5px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; }
 .rail .r { all: unset; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 46px; font-size: 10px; color: var(--text); cursor: pointer; text-align: center; }
@@ -174,6 +173,115 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
   .rail { left: 6px; top: 6px; padding: 6px 3px; gap: 4px; } .rail .r { width: 34px; font-size: 8.5px; } .rail .av { width: 22px; height: 22px; font-size: 9px; } .rail .nm { max-width: 34px; }
   .minimap { right: 6px; top: 6px; padding: 3px; } .minimap canvas { width: 84px; height: 65px; }
   .tag .st { font-size: 9px; max-width: 110px; padding: 0 5px; }
+}
+
+/* ---------- 招人（hire-ui.mjs，R7 畫面稿） ---------- */
+.hire-btn { position: absolute; top: 14px; right: 232px; z-index: 6; background: var(--accent); border-color: var(--accent); color: #fff; font-size: 13px; padding: 7px 14px; border-radius: 10px; box-shadow: 0 6px 16px rgba(79,93,255,.3); }
+.hire-btn:disabled { background: #b8bcc6; border-color: #b8bcc6; box-shadow: none; cursor: not-allowed; }
+.stage.hiring #view { filter: blur(3px); }
+.hire-dim { position: absolute; inset: 0; z-index: 8; background: rgba(22,24,29,.30); }
+.hire-modal { position: absolute; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1040px, calc(100% - 24px)); max-height: calc(100% - 24px); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border-radius: 20px; box-shadow: 0 24px 64px rgba(16,24,40,.28); overflow: hidden; }
+.hire-modal[hidden], .hire-dim[hidden], .hire-bar[hidden], .hire-seat[hidden], .hire-legend[hidden], .hire-done[hidden], .hire-btn[hidden] { display: none; }
+.hm-h { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.hm-h h3 { margin: 0; font-size: 17px; }
+.steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.steps li { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.steps li.on { background: var(--accent); color: #fff; }
+.steps li.done { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); }
+.hm-meta { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.hire-modal .x { border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.hm-b { padding: 18px 20px; overflow-y: auto; }
+.hm-f { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: var(--panel-2); border-top: 1px solid var(--line); }
+.hm-f .sp, .hm-f .err { margin-right: auto; }
+.hm-f .err { color: #d9483b; font-size: 12.5px; }
+.hire-modal .btn, .hire-seat .btn, .hire-done .btn { font-size: 13px; padding: 7px 14px; border-radius: 10px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:disabled { opacity: .55; cursor: default; }
+.s1 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.fld { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; }
+.fld.wide { grid-column: 1 / -1; }
+.fld input:not([type]), .fld select, .fld textarea { font: inherit; font-weight: 400; font-size: 13.5px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; resize: vertical; }
+.fld input:focus, .fld select:focus, .fld textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.fld small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.fld small.ok { color: var(--ok); } .fld small.bad { color: #d9483b; }
+.fld .req { color: #d9483b; font-style: normal; margin-left: 2px; }
+.fld.office { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-weight: 600; }
+.fld.office.off { opacity: .55; }
+.s2 { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+.pv { position: relative; background: #f1ede6; border-radius: 14px; height: 452px; }
+.pv canvas { width: 340px; height: 452px; display: block; }
+.pv .rot { position: absolute; bottom: 12px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: #333; cursor: pointer; }
+.pv .rot.l { left: 12px; } .pv .rot.r { right: 12px; }
+.grp { margin-bottom: 14px; }
+.grp h4 { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; }
+.grp h4 span { font-weight: 500; font-size: 11.5px; color: var(--muted); }
+.thumbs { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.th { padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #f4f1ec; cursor: pointer; aspect-ratio: 1; overflow: hidden; }
+.bodies .th { aspect-ratio: 4 / 5; }
+.th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.th.sel, .dot.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.dots { display: flex; gap: 12px; flex-wrap: wrap; }
+.dot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; background: var(--d); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.s4 { display: grid; grid-template-columns: 220px 1fr; gap: 6px 24px; }
+.s4 .big { width: 220px; height: 260px; background: #f1ede6; border-radius: 14px; grid-row: span 3; }
+.s4 dl { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; margin: 4px 0; font-size: 13.5px; }
+.s4 dt { color: var(--muted); }
+.s4 dd { margin: 0; }
+.mut { color: var(--muted); font-size: 12.5px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tg { font-size: 12px; font-weight: 600; background: var(--panel-2); border-radius: 6px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 5px; }
+.tg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.s4 .note { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--panel-2); font-size: 12.5px; color: var(--muted); }
+.err:not(:empty), .s4 .err, .hire-seat .err { color: #b4291c; }
+.s4 .err, .hire-seat .err { margin: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #f0b8b0; background: #fdf0ee; font-size: 13px; }
+.stage.picking .tag .st, .stage.picking .tag .bubble, .stage.picking .hire-btn, .stage.hiring .hire-btn { display: none; }
+.hire-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; background: var(--panel); border-radius: 12px; padding: 7px 14px; box-shadow: var(--shadow); }
+.hire-seat { position: absolute; right: 14px; bottom: 14px; z-index: 7; width: min(372px, calc(100% - 28px)); background: var(--panel); border-radius: 16px; box-shadow: 0 12px 40px rgba(16,24,40,.22); padding: 16px 18px; display: grid; gap: 10px; }
+.hire-seat h3 { margin: 0; font-size: 15px; }
+.hire-seat .code { display: flex; align-items: baseline; gap: 10px; }
+.hire-seat .code b { font-size: 28px; line-height: 1; }
+.hire-seat .code span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.hire-seat .why, .hire-seat .warn { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; background: var(--panel-2); }
+.hire-seat .warn { background: #fff4d6; color: #6b4a00; }
+.hire-seat .row, .hire-done .row { display: flex; justify-content: flex-end; gap: 8px; }
+.hire-legend { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; background: var(--panel); padding: 6px 12px; border-radius: 10px; box-shadow: var(--shadow); }
+.lg { width: 18px; height: 12px; border-radius: 3px; display: inline-block; margin-left: 8px; }
+.lg.free { border: 1.5px solid var(--accent); background: #fff; } .lg.sel { background: var(--accent); } .lg.taken { background: #eceef2; } .lg.no { border: 1.5px dashed #aab; }
+.seatchip { pointer-events: auto; font: 700 11px/1 -apple-system, "PingFang TC", sans-serif; padding: 4px 6px; border-radius: 6px; border: 1.5px solid var(--accent, #4f5dff); background: #fff; color: #2b2f8f; cursor: pointer; white-space: nowrap; transition: transform .12s; }
+.seatchip:hover:not(:disabled) { transform: scale(1.45); z-index: 2; }
+.seatchip.sel { background: #4f5dff; color: #fff; }
+.seatchip.no { border-style: dashed; border-color: #aab; color: #8a8f9c; cursor: default; background: rgba(255,255,255,.7); }
+.seatchip.taken { border: 0; background: rgba(236,238,242,.92); color: #6b7280; font-weight: 600; cursor: default; }
+.hire-done { position: absolute; left: 66%; top: 50%; transform: translate(-50%, -50%); z-index: 9; width: min(540px, calc(100% - 24px)); background: var(--panel); border-radius: 20px; box-shadow: 0 24px 64px rgba(16,24,40,.28), 0 0 0 100vmax rgba(22,24,29,.12); padding: 22px 24px; display: grid; gap: 10px; }
+.hire-done .ok { width: 40px; height: 40px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 800; }
+.hire-done h3 { margin: 0; font-size: 18px; }
+.hire-done p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.say { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin-top: 6px; }
+.person .pend { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.pendtag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px dashed #9aa1ae; border-radius: 999px; padding: 1px 8px; }
+.person .pf { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.person .pf span { color: var(--muted); font-size: 12px; }
+.linkbtn { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.tag.nosess .name { filter: none; opacity: 1; background: #eceef2; color: #4b5160; border: 1px dashed #9aa1ae; }
+.tag.nosess .name::before { content: "◌ "; }
+.tag.nosess .name::after { content: " 待新人訓練"; font-weight: 500; font-size: 10px; }
+.tag.nosess.legacy .name::after { content: " 還沒上班"; }
+.rail .r.off .av { outline: 1.5px dashed #9aa1ae; outline-offset: 1px; }
+@media (max-width: 760px) {   /* 手機：辦公室畫面很矮，彈窗、選座卡改成貼著螢幕 */
+  .hire-btn { right: auto; left: 70px; top: 10px; }
+  .hire-modal { position: fixed; inset: 12px; transform: none; width: auto; max-height: none; }
+  .hire-dim { position: fixed; }
+  .hire-seat { position: fixed; right: 12px; bottom: 12px; }
+  .hire-bar { display: none !important; }
+  .hire-legend { position: fixed; bottom: auto; top: 12px; }
+  .hire-done { position: fixed; top: 50%; }
+  .s1, .s2, .s4 { grid-template-columns: 1fr; }
+  .pv { height: 300px; } .pv canvas { width: auto; height: 300px; margin: 0 auto; }
+  .hm-f .btn { white-space: nowrap; padding: 7px 10px; }
+  .thumbs { grid-template-columns: repeat(6, 1fr); }
+  .s4 .big { grid-row: auto; margin: 0 auto; }
+  .hm-meta { margin-left: 0; width: 100%; order: 3; }
+  .hire-done { left: 50%; }
 }
 </style>
 </head>
@@ -281,9 +389,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { planOffice, route, MEET, BOOTHS, EXEC_COLOR } from "/layout.mjs";
+import { build as buildAvatar, paint } from "/avatar.mjs";
+import { initHire } from "/hire-ui.mjs";
 
 const CHARS = "/assets/kenney/characters/character-";
 
@@ -312,13 +421,19 @@ const GM = String(TEAM_JSON?.gm?.name || "Atlas").replace(/[<>&"`$\\]/g, "").sli
 AGENTS.atlas.name = GM; AGENTS.atlas.m = [...GM][0].toUpperCase();
 document.querySelector("#meetPanel .ph span").textContent = `只能看；批准在對話裡跟 ${GM} 說`;
 // 熱更新：Atlas 建好或刪掉部門後（team.json 改了），3 秒內重新載入頁面，不用手動重新整理
-if (!DEMO) { const sig = JSON.stringify(TEAM); setInterval(() => fetch("/team.json").then(r => r.json()).then(t => { if (JSON.stringify(teamOf(t)) !== sig) location.reload(); }).catch(() => {}), 3000); }
+// 招人、選座位、換座位的畫面開著時不重新載入（B6 R1）：只記下來、通知畫面更新空位，關掉畫面時才重新載入
+let teamDirty = false;
+if (!DEMO) { let sig = JSON.stringify(TEAM); setInterval(() => fetch("/team.json").then(r => r.json()).then(t => {
+  const now = JSON.stringify(teamOf(t)); if (now === sig) return;
+  if (document.querySelector(".stage")?.matches(".hiring, .picking")) { teamDirty = true; sig = now; dispatchEvent(new Event("office-team-changed")); }
+  else location.reload();
+}).catch(() => {}), 3000); }
 const LOOKS = ["male-a", "female-b", "male-c", "female-c", "male-f", "female-e", "female-f", "male-e", "female-d", "female-a", "male-b"];
 const plain = v => String(v ?? "").replace(/[<>&"]/g, "");
 const PLAN = planOffice(TEAM);
 for (const [id, p] of Object.entries(PLAN.people)) {
-  const look = /^(fe)?male-[a-f]$/.test(p.model) ? p.model : LOOKS[(Object.keys(AGENTS).length - 2) % LOOKS.length];
-  AGENTS[id] = { name: plain(p.name), role: p.dept, title: plain(p.title), does: plain(p.does), m: plain(p.name).slice(0, 2), color: p.color, home: [...p.home], model: look, type: id, zone: p.room, office: !!p.office, lift: p.lift || 0 };
+  const look = p.look ? p.look.body : /^(fe)?male-[a-f]$/.test(p.model) ? p.model : LOOKS[(Object.keys(AGENTS).length - 2) % LOOKS.length];   // team.json 的 look（招人畫面）優先，再來是舊的 model
+  AGENTS[id] = { name: plain(p.name), role: p.dept, title: plain(p.title), does: plain(p.does), m: plain(p.name).slice(0, 2), color: p.color, home: [...p.home], model: look, type: id, zone: p.room, office: !!p.office, lift: p.lift || 0 , look: p.look || null, head: p.look && p.look.head !== p.look.body ? p.look.head : undefined, seat: p.seat, hiredAt: Date.parse(p.hired_at) || 0 };
 }
 AGENTS.owner.home = [...PLAN.lead.owner]; AGENTS.atlas.home = [...PLAN.lead.atlas];
 AGENTS.owner.lift = 1.2; AGENTS.atlas.lift = 0.7;   // 前排兩人的名牌抬高，避開第一列桌島北側的人（R6-r1）；西邊的老闆再高 0.5，兩個名牌才錯開
@@ -710,26 +825,11 @@ function scaleTo(obj, height) {
 const CHAR_H = 1.45, SEAT_Y = 0.5;
 const CLIPS = { idle: "idle", walk: "walk", swing: "interact-right", sit: "sit", typing: "sit", sit_talk: "sit", talk: "interact-right", wave: "interact-left", thumbs: "emote-yes", yes: "emote-yes" };
 const SITTING = new Set(["sit", "typing", "sit_talk"]);
-// 換頭：Kenney 角色的骨架名稱都一樣，把另一個角色的 head-mesh 綁到這個角色的骨架上
-function swapHead(obj, headGltf) {
-  const src = SkeletonUtils.clone(headGltf.scene);
-  const oldHead = obj.getObjectByName("head-mesh"), head = src.getObjectByName("head-mesh");
-  if (!oldHead?.isSkinnedMesh || !head?.isSkinnedMesh) return;
-  // 用身體那個角色的骨架與綁定資料；頭的頂點依兩邊 head 骨頭的高低差平移，接在脖子上
-  obj.updateMatrixWorld(true); src.updateMatrixWorld(true);
-  const at = (root) => root.getObjectByName("head").getWorldPosition(new THREE.Vector3());
-  const d = at(obj).sub(at(src));
-  head.geometry = head.geometry.clone();
-  head.geometry.translate(d.x, d.y, d.z);
-  head.bind(oldHead.skeleton, oldHead.bindMatrix);
-  oldHead.parent.add(head); oldHead.removeFromParent();
-}
 function makeAgent(id, gltf, headGltf) {
   const a = AGENTS[id];
   const root = new THREE.Group();
-  const obj = SkeletonUtils.clone(gltf.scene);
-  if (headGltf) swapHead(obj, headGltf);
-  obj.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const obj = buildAvatar(gltf, headGltf, a.look);   // 外型（avatar.mjs）：頭身組合、服裝色、膚色；全部人共用一個材質
+  paint(obj, false);
   scaleTo(obj, CHAR_H);
   root.add(obj);
   const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x9aa1ae, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -1310,7 +1410,9 @@ function renderCard() {
     parts.push(`<div class="mood"><h4>工作狀態 · 近 7 天</h4><button type="button" class="btn moodbtn" aria-expanded="${moodOpen}" title="點一下看是哪些事件算出來的">${m.icon} ${esc(m.label)}</button>${moodOpen ? `<ul>${m.reasons.map(r => `<li>${esc(r.date)} · ${esc(r.text)}${r.ref && r.ref !== "-" ? ` <span class="k">${esc(r.ref)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>`);
     const c = info.collab;
     parts.push(`<div class="collab"><h4>合作 · 近 30 天</h4>這個月合作 ${c.month} 次（派工 ${c.tasks}、直接對話 ${c.direct}）${c.peers.length ? "<br>" + c.peers.slice(0, 3).map(p => `跟 ${esc(whoName(p.id))} 合作 ${p.n} 次`).join("、") : ""}</div>`);
-    if (!DEMO && !info.session) parts.push(`<div><h4>上班</h4>還沒有 session。按需上班：在 Desktop 側欄開他的 session 就會上班。</div>`);
+    if (!DEMO && !info.session) {   // 沒有 session：那句話＋複製（上班後整段拿掉）。招進來的（有 hired_at）要做新人訓練；舊名單、搬家過來的只要開工
+      const fresh = !!a.hiredAt, say = fresh ? `幫 ${a.name} 做新人訓練` : `幫 ${a.name} 開工`;
+      parts.unshift(`<div class="pend"><h4><span class="pendtag">${fresh ? "待新人訓練" : "還沒上班"}</span></h4>${fresh ? "還沒做新人訓練" : "還沒開 session"}，所以 Desktop 側邊欄還看不到 ${esc(a.name)}。去跟 ${GM} 說：<div class="say"><b>「${esc(say)}」</b><button type="button" class="btn primary copy" data-copy="${esc(say)}">複製</button></div></div>`); }
   }
   if (a.type && cardCtx !== undefined) {   // 部門 session 的 context（server 的 /ctx）
     const k = cardCtx, c = k == null ? "" : k < 200 ? "#2fa84f" : k < 350 ? "#e0a800" : "#d64545";
@@ -1320,11 +1422,12 @@ function renderCard() {
   if (recent.length) parts.push(`<div><h4>最近動態</h4><ul>${recent.map(r => `<li>${r.tool ? `<b>${r.tool}</b> ` : ""}${r.text}</li>`).join("")}</ul></div>`);
   if (a.type) parts.push(`<div><h4>跟 ${esc(a.name)} 說話</h4>點 Desktop 側欄的 <b>${esc(a.name)}｜${esc(a.role)}</b> 直接打字；這件事 ${GM} 不會追蹤。</div>`);
   else if (id === "atlas") parts.push(`<div><h4>交辦</h4>在 Desktop 的 <b>${GM}</b> session 打字。</div>`);
+  if (a.type && !DEMO && HIRE.WRITABLE) parts.push(`<div class="pf"><button type="button" class="btn act-move">換座位</button><span>座位 ${esc(a.seat || "")}</span><button type="button" class="linkbtn copy" data-copy="${esc(`幫 ${a.name} 辦離職`)}" title="複製「幫 ${esc(a.name)} 辦離職」，貼給 ${GM}">請總經理辦離職</button></div>`);
   $("pBody").innerHTML = parts.join("");
 }
 $("pClose").onclick = closeCard;
 let moodOpen = false;
-$("pBody").addEventListener("click", e => { if (e.target.closest(".moodbtn")) { moodOpen = !moodOpen; renderCard(); } });
+$("pBody").addEventListener("click", e => { if (e.target.closest(".moodbtn")) { moodOpen = !moodOpen; renderCard(); } if (e.target.closest(".act-move")) HIRE.startMove(cardId); });
 addEventListener("keydown", e => { if (e.key === "Escape" && cardId) closeCard(); });
 // 點名牌或點人物都會開資訊卡；拖曳旋轉視角不算點
 labelRenderer.domElement.addEventListener("click", e => { const t = e.target.closest(".name") && e.target.closest(".tag"); if (t) openCard(t.dataset.id); });
@@ -1385,6 +1488,7 @@ function onLive(e, replay) {
     case "dispatch":   // 臨時 sub-agent（部門工作走 ./dept，見 dept_busy）
       ev("SubagentStart", "atlas", `開臨時幫手 ${esc(e.agent)}：${esc(e.desc)}`, false, e.ts);
       break;
+    case "session": if (fx) pollOffice(); return;   // 有人的 session 剛出現（新人訓練完）：馬上重讀，不等 15 秒，灰色的人變亮
     case "dept_busy": {   // 部門 session 開工／交卷（./dept send 的鎖）
       const who = byType[e.agent];
       if (!who || !state[who]) break;
@@ -1463,7 +1567,11 @@ function renderOffice() {
     const p = INFO.people[id], b = p?.bubble || (deptBusy.has(id) ? { kind: "work", text: s.task && s.task !== "—" ? s.task : "處理中" } : null);
     const text = b?.wait_on ? "等 " + b.wait_on.map(d => `${d.id}（${whoName(d.owner)}）`).join("、") : b?.text;   // 依賴等待：「等 T1（Ben）」
     s.st.hidden = !b; s.st.className = "st " + (b?.kind || ""); s.st.textContent = b ? BUBBLE_ICON[b.kind] + text : "";
-    s.tagEl.classList.toggle("nosess", !DEMO && !p?.session);
+    const ns = s.tagEl.classList.toggle("nosess", !DEMO && !p?.session);
+    s.tagEl.classList.toggle("legacy", !AGENTS[id].hiredAt);   // 沒有 hired_at（舊名單、搬家過來的）：灰色時寫「還沒上班」，不是「待新人訓練」
+    if (s.nosess !== ns) { s.nosess = ns; tagSize.delete(s.nameEl); }   // 名牌變寬（「待新人訓練」）：讓位要重量
+    const pend = !DEMO && !!p && !p.session;   // 還沒有 session ＝ 待新人訓練：灰色材質（avatar.mjs 的第二張共用貼圖）
+    if (s.pend !== pend) { s.pend = pend; paint(s.obj, pend); }
     if (hasWork(id) && !inMeeting(id) && !s.chat && !s.moving && !atSpot(s, ...AGENTS[id].home)) moveTo(id, "home");   // 開會中的人留在會議室
   }
   renderRail(); if (cardId) renderCard(); if (!document.getElementById("shelf").hidden) renderShelf();
@@ -1624,9 +1732,12 @@ addEventListener("keydown", e => { if (e.key === "Escape") document.getElementBy
 
 const cast = DEMO ? Object.keys(AGENTS) : ["atlas", "owner", ...staff];
 const loadChar = name => (loadChar[name] ??= loader.loadAsync(CHARS + name + ".glb"));
+// 招人畫面（hire-ui.mjs）：＋招人、S1–S4、換座位、成功彈窗。OFFICE_READONLY=1（server 不給 token）或 ?demo 時不出現
+const HIRE = initHire({ stage: document.querySelector(".stage"), camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard, teamDirty: () => teamDirty });
 Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].head && loadChar(AGENTS[id].head)])))
   .then(models => {
     cast.forEach((id, i) => makeAgent(id, models[i][0], models[i][1]));
+    HIRE.afterLoad();
     document.getElementById("loading").classList.add("hide");
     DEMO ? loop() : live();
     pollOffice(); pollMeeting();
