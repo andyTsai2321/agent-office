@@ -137,7 +137,8 @@ export function initHire(ctx) {
   // 名單在畫面開著時變了（別的分頁、總經理的 team-edit）：更新空位和 id；選座位中就重畫座位小卡（PLAN 是載入時的，新開的島不會出現，server 會擋）
   addEventListener("office-team-changed", async () => { await refresh().catch(() => {}); if (step === 2 && !$("#hireSeat").hidden && !busy) pickSeat(); });
   modal.addEventListener("click", e => { if (e.target.closest('[data-act="close"]')) close(); });
-  addEventListener("keydown", e => { if (e.key === "Escape" && (!modal.hidden || step === 2 && !$("#hireSeat").hidden)) close(); });
+  // Esc：彈窗開著，或在選座位中（就算選座卡出問題不見了）都能關掉（B7 S1）
+  addEventListener("keydown", e => { if (e.key === "Escape" && (!modal.hidden || stage.classList.contains("picking"))) close(); });
 
   // ---------- S1 招人卡 ----------
   function idState() {
@@ -238,16 +239,20 @@ export function initHire(ctx) {
 
   // ---------- S3 選座位（也給換座位用） ----------
   let chips = [], ring = null, saved = null;
+  // 只挑畫面上有畫出來的座位（PLAN 是頁面載入時算的；名單在畫面開著時變了，opts 可能多出一座還沒畫的桌島，B7 S1）
+  const drawn = new Set(PLAN.seats.map(q => q.code));
+  const usable = c => !!c && drawn.has(c) && !opts.seats.taken[c];
   function defaultSeat() {
-    if (form.office) return [freeOffices()[0], "先幫你選了第一間空的獨立辦公室。想坐別間，點一間空的就好。"];
+    if (form.office) { const o = freeOffices().find(usable); return o ? [o, "先幫你選了第一間空的獨立辦公室。想坐別間，點一間空的就好。"] : [null, ""]; }
     const mine = opts.seats.islands.find(s => s.dept === form.dept);
-    const f = mine?.seats.find(c => !opts.seats.taken[c]);
+    const f = mine?.seats.find(usable);
     if (f) return [f, `跟 ${form.dept} 坐同一座桌島（桌島 ${mine.id}），先幫你選了第一個空位。`];
-    const empty = opts.seats.islands.find(s => !s.dept);
-    if (empty) return [empty.seats[0], `${form.dept} 還沒有桌島，先幫你選了下一座空桌島的第一個位子。想坐別的地方，點一個空位就好。`];
-    return [freeSeats().find(c => !c.startsWith("O-")), "先幫你選了第一個空位。"];
+    const e = opts.seats.islands.filter(s => !s.dept).flatMap(s => s.seats).find(usable);
+    if (e) return [e, `${form.dept} 還沒有桌島，先幫你選了下一座空桌島的第一個位子。想坐別的地方，點一個空位就好。`];
+    const any = freeSeats().find(c => !c.startsWith("O-") && usable(c));
+    return any ? [any, "先幫你選了第一個空位。"] : [null, ""];
   }
-  const selectable = code => !opts.seats.taken[code] && (mode === "move" ? true : form.office ? code.startsWith("O-") : !code.startsWith("O-"));
+  const selectable = code => usable(code) && (mode === "move" ? true : form.office ? code.startsWith("O-") : !code.startsWith("O-"));
   function hint(code) {
     if (!code) return "";
     const isl = islandOf(code);
@@ -276,8 +281,10 @@ export function initHire(ctx) {
     ring?.removeFromParent();
     if (seat) {
       const q = PLAN.seats.find(x => x.code === seat);
-      ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 40), new THREE.MeshBasicMaterial({ color: 0x4f5dff, transparent: true, opacity: 0.85, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(q.at[0], 0.03, q.at[1]); scene.add(ring);
+      if (q) {   // 防呆：座位一定在 PLAN 裡（defaultSeat、selectable 都只挑畫出來的）
+        ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 40), new THREE.MeshBasicMaterial({ color: 0x4f5dff, transparent: true, opacity: 0.85, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2; ring.position.set(q.at[0], 0.03, q.at[1]); scene.add(ring);
+      }
     }
     const bar = $("#hireBar");
     bar.hidden = mode === "move";

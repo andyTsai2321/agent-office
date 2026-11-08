@@ -457,6 +457,28 @@ try {
         await p.waitForFunction(() => window.office?.state?.r1b, null, { timeout: 30000 });
         await p.close();
       });
+      await ac("招人・B7 S1：新部門的人停在選座位時，別人坐進那座空桌島的預設位子 → 沒有頁面錯誤、選座卡還在、改選畫面上有的空位；Esc 關掉後重新載入", async () => {
+        fs.writeFileSync(HTEAM, JSON.stringify({ departments: [{ name: "研究部", people: [{ id: "kai", name: "Kai", title: "研究員", does: "x", seat: "A-1" }] }] }));
+        const p = await openH(H.url), perr = [];
+        p.on("pageerror", e => perr.push(e.message));
+        const tok = await p.evaluate(() => document.querySelector('meta[name="office-token"]').content);
+        const drawn = await p.evaluate(() => window.office.PLAN.seats.map(q => q.code));
+        await p.click("#hireBtn"); await p.locator('[data-k="name"]').fill("Sam"); await p.locator('[data-k="id"]').fill("sam");
+        await p.click('#hireModal [data-act="next"]'); await p.click('#hireModal [data-act="next"]'); await p.waitForSelector("#hireSeat:not([hidden])");
+        assert.equal((await p.locator("#hireSeat .code b").innerText()).trim(), "B-1");   // 行政部還沒有桌島 → 空桌島 B 的第一個位子
+        const r = await fetch(H.url + "api/hire", { method: "POST", headers: { origin: H.url.slice(0, -1), "content-type": "application/json", "x-office-token": tok }, body: JSON.stringify({ role: "custom", id: "y2", name: "Y2", dept: "設計部", title: "設計師", does: "x", look: { head: "male-a", body: "male-a", outfit: 0 }, seat: "B-1" }) });
+        assert.equal(r.status, 201);
+        await p.waitForSelector('.seatchip.taken[data-code="B-1"]', { timeout: 10000 });
+        await p.waitForTimeout(500);
+        assert.deepEqual(perr, []);
+        assert.equal(await p.locator("#hireSeat").isVisible(), true);
+        const now = (await p.locator("#hireSeat .code b").innerText()).trim();
+        assert.ok(drawn.includes(now) && now !== "B-1", now);   // 改選畫面上有畫出來的空位（不是還沒畫的 C-1）
+        assert.equal(await p.locator(`.seatchip.sel[data-code="${now}"]`).count(), 1);
+        await Promise.all([p.waitForEvent("load", { timeout: 15000 }), p.keyboard.press("Escape")]);
+        await p.waitForFunction(() => window.office?.state?.y2, null, { timeout: 30000 });
+        await p.close();
+      });
       await ac("招人・B6 R2：捏外型連點 10 次顏色，WebGL buffer 不再一直增加（縮圖、預覽換人時釋放 geometry）", async () => {
         const p = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
         p.on("pageerror", e => errors.push(`hire R2: ${e.message}`));
