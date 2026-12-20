@@ -25,13 +25,13 @@ assert.deepEqual(done.map(e => e.kind), ["text", "done"]);
 const { deptEvents, resetDeptBusy } = await import("./server.mjs");
 resetDeptBusy();
 const msg = { type: "user", timestamp: ts, message: { content: "ATLAS 派工（task contract：/x/task-T1.md）\n\n加搜尋功能" } };
-assert.deepEqual(deptEvents("dev-agent", msg), [{ kind: "dept_busy", agent: "dev-agent", value: true, desc: "加搜尋功能", ts }]);
-assert.deepEqual(deptEvents("dev-agent", msg), [], "已經在忙就不重發");
-assert.deepEqual(deptEvents("dev-agent", { type: "assistant", timestamp: ts, message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: "/r/a.js" } }] } }),
-  [{ kind: "dept_tool", agent: "dev-agent", name: "Edit", summary: "a.js", vault: false, ts }]);
-assert.deepEqual(deptEvents("dev-agent", { type: "user", timestamp: ts, message: { content: [{ type: "tool_result", tool_use_id: "t1" }] } }), [], "工具結果不是新訊息");
-assert.deepEqual(deptEvents("dev-agent", { type: "assistant", timestamp: ts, message: { stop_reason: "end_turn", content: [{ type: "text", text: "完成" }] } }),
-  [{ kind: "dept_busy", agent: "dev-agent", value: false, ok: true, ts }]);
+assert.deepEqual(deptEvents("eng-agent", msg), [{ kind: "dept_busy", agent: "eng-agent", value: true, desc: "加搜尋功能", ts }]);
+assert.deepEqual(deptEvents("eng-agent", msg), [], "已經在忙就不重發");
+assert.deepEqual(deptEvents("eng-agent", { type: "assistant", timestamp: ts, message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: "/r/a.js" } }] } }),
+  [{ kind: "dept_tool", agent: "eng-agent", name: "Edit", summary: "a.js", vault: false, ts }]);
+assert.deepEqual(deptEvents("eng-agent", { type: "user", timestamp: ts, message: { content: [{ type: "tool_result", tool_use_id: "t1" }] } }), [], "工具結果不是新訊息");
+assert.deepEqual(deptEvents("eng-agent", { type: "assistant", timestamp: ts, message: { stop_reason: "end_turn", content: [{ type: "text", text: "完成" }] } }),
+  [{ kind: "dept_busy", agent: "eng-agent", value: false, ok: true, ts }]);
 console.log("derive ok");
 
 // server：擋外來 Host、壞掉的網址不能讓程序掛掉

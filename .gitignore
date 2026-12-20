@@ -13,6 +13,7 @@ workspace/IDENTITY.md
 workspace/ROUTINE.md
 workspace/AGENTS.local.md
 **/AGENTS.local.md
+**/IDENTITY.local.md
 workspace/memory/
 /workspace/self-improving/
 workspace/proactivity/
@@ -23,6 +24,8 @@ agents/*/USER.md
 agents/*/MEMORY.md
 agents/*/NOW.md
 agents/*/HANDOVER.md
+# 閒聊台詞：init-local.sh 會把範本的 CHAT.example.md 複製成 CHAT.md（_template、cto 都會），內容是員工自己寫的（審查 B1 M1）
+agents/*/CHAT.md
 # 你自己建的部門整個資料夾都不進 git（人設、規則都是你填的）；只有範本和現成的 CTO 留在 repo
 agents/*/
 !agents/_template/
@@ -33,3 +36,5 @@ local-skills/
 **/.playwright-mcp/
 .env*
 blocked-domains.txt
+# 只限本機個人使用、不散布的素材（第 3 首背景音樂，見 dashboard/assets/music/LICENSE-music.txt）：整個資料夾不進 repo
+dashboard/assets/music/local/

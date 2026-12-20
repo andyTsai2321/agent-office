@@ -1,13 +1,13 @@
 // 招人畫面（J5 §3、R7 畫面稿）：＋招人 → S1 招人卡 → S2 捏外型 → S3 選座位 → S4 確認 → 成功彈窗；資訊卡的換座位。
-// 寫入都走 server 的 /api/hire、/api/seat（要帶 X-Office-Token）。成功後重新載入頁面：team.json 才是準的，
+// 寫入都走 server 的 /api/hire、/api/seat（token 在 HttpOnly cookie，瀏覽器自動帶）。成功後重新載入頁面：team.json 才是準的，
 // 剛招的人（hired_at 10 秒內）從門口走進來、成功彈窗用 sessionStorage 帶過去。
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
-import { MODELS, OUTFIT_COLORS, OUTFIT_NAMES, SKIN_TONES, SKIN_NAMES } from "/layout.mjs";
+import { MODELS, OUTFIT_COLORS, OUTFIT_NAMES, SKIN_TONES, SKIN_NAMES, DEPT_MAX, MAX_PEOPLE, deptIssue } from "/layout.mjs";
 import { build, paint } from "/avatar.mjs";
 
-const TOKEN = document.querySelector('meta[name="office-token"]')?.content || "";
-export const WRITABLE = !!TOKEN;   // OFFICE_READONLY=1 時 server 不給 token
+const CAN_WRITE = document.querySelector('meta[name="office-writable"]')?.content || "";   // 只是「能不能寫」：真正的 token 在 HttpOnly cookie（A1）
+export const WRITABLE = !!CAN_WRITE;   // OFFICE_READONLY=1 時 server 不給 token
 const ID_RE = /^[a-z][a-z0-9-]{1,23}$/;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const modelName = m => (m.startsWith("female") ? "女 " : "男 ") + m.slice(-1);
@@ -29,7 +29,7 @@ export async function copyText(text, btn) {
   if (ok && btn) { const t = btn.textContent; btn.textContent = "已複製"; setTimeout(() => { btn.textContent = t; }, 1600); }
 }
 async function api(url, body) {
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-office-token": TOKEN }, body: JSON.stringify(body) });
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok, status: r.status, ...j };
 }
@@ -74,6 +74,8 @@ export function initHire(ctx) {
   const { stage, camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard } = ctx;
   const $ = s => stage.querySelector(s);
   let opts = null, step = 0, mode = "hire", moving = null, form = null, look = null, seat = null, err = null, busy = false;
+  // AI 建議（老闆 2026-11-15）：state idle／waiting／ready／bad／error；id = 這次請求，換一組就是新的 id；at = 送出時間（90 秒沒回 → 提示總經理可能沒在線）
+  let sug = { text: "", id: null, state: "idle", at: 0, msg: "", filled: false };
 
   // ---------- DOM ----------
   stage.insertAdjacentHTML("beforeend", `
@@ -89,7 +91,7 @@ export function initHire(ctx) {
   async function refresh() { opts = await (await fetch("/api/hire/options", { cache: "no-store" })).json(); }
   if (WRITABLE && !DEMO) {
     btn.hidden = false;
-    refresh().then(() => { btn.disabled = opts.full; btn.title = opts.full ? "辦公室最多 20 人" : "招一個新同事"; }).catch(() => { btn.hidden = true; });
+    refresh().then(() => { btn.disabled = opts.full; btn.title = opts.full ? `辦公室最多 ${MAX_PEOPLE} 人` : "招一個新同事"; }).catch(() => { btn.hidden = true; });
   }
   btn.onclick = () => startHire();
 
@@ -97,12 +99,18 @@ export function initHire(ctx) {
   const freeOffices = () => opts.seats.offices.filter(c => !opts.seats.taken[c]);
   const islandOf = code => opts.seats.islands.find(s => s.seats.includes(code));
   const seatName = code => code.startsWith("O-") ? "獨立辦公室" : `桌島 ${code[0]} · ${islandOf(code)?.dept || "空桌島"}`;
+  const depts = () => opts.depts || [];
   const nextId = base => { let id = base, k = 2; while (opts.ids.includes(id)) id = `${base}-${k++}`; return id; };
 
+  // 部門提示（B1 N3、N4）：新部門跟現有同名 → 改選現有的；部門名超過 16 字 → S1 就提示、不能下一步
+  let deptNote = null;
+  function checkDept() { const r = deptIssue(depts(), form.dept, form.newDept); form.dept = r.dept; form.newDept = r.newDept; deptNote = r.msg ? r : null; }
   function roleDefaults(key) {
     const r = opts.roles.find(x => x.key === key), d = opts.roles.find(x => x.key === "_defaults") || {};
-    if (!r) return { role: "custom", name: "", id: "", dept: "", title: "", does: "", not: d.not || "", soul: d.soul || "", office: false };
-    return { role: r.key, name: "", id: r.key === "cto" ? "cto" : nextId(r.id), dept: r.dept, title: r.title, does: r.does, not: r.not, soul: r.soul, office: r.key === "cto" && freeOffices().length > 0 };
+    // 部門下拉（T1 hire-tags）：範本的部門已經有就選它；沒有就預選「＋ 新部門」並帶入範本的部門名；自訂且一個部門都沒有時直接是新部門
+    const newDept = dept => !depts().includes(dept) && (!!dept || !depts().length);
+    if (!r) return { role: "custom", name: "", id: "", dept: "", title: "", does: "", not: d.not || "", soul: d.soul || "", background: "", office: false, newDept: newDept("") };
+    return { role: r.key, name: "", id: r.key === "cto" ? "cto" : nextId(r.id), dept: r.dept, title: r.title, does: r.does, not: r.not, soul: r.soul, background: "", office: r.key === "cto" && freeOffices().length > 0, newDept: newDept(r.dept) };
   }
   async function startHire() {
     if (busy) return;
@@ -112,7 +120,7 @@ export function initHire(ctx) {
     const first = opts.roles.find(r => r.key !== "_defaults");
     form = roleDefaults(first?.key || "custom");
     look = { ...(first?.look || { head: "female-a", body: "female-a", outfit: 0, skin: 1 }) };
-    seat = null; show(0);
+    seat = null; sug = { text: "", id: null, state: "idle", at: 0, msg: "", filled: false }; checkDept(); show(0);
   }
   function header() {
     const n = freeSeats().filter(c => !c.startsWith("O-")).length, o = freeOffices().length;
@@ -126,6 +134,7 @@ export function initHire(ctx) {
     dim.hidden = false; modal.hidden = false; stage.classList.add("hiring");
     modal.innerHTML = header() + (i === 0 ? s1() : i === 1 ? s2() : s4());
     if (i === 0) wireS1();
+    if (i === 0 && sug.state === "waiting") pollSuggest(sug.id);   // 從 S2 回來、或 S1 重畫：還在等建議就接著輪詢（審查 B1 F4）
     if (i === 1) wireS2();
     if (i === 3) wireS4();
     modal.querySelector("input, select, button.primary")?.focus();
@@ -135,7 +144,13 @@ export function initHire(ctx) {
     if (ctx.teamDirty?.()) location.reload();   // 開著畫面時名單變了：關掉才重新載入（B6 R1）
   }
   // 名單在畫面開著時變了（別的分頁、總經理的 team-edit）：更新空位和 id；選座位中就重畫座位小卡（PLAN 是載入時的，新開的島不會出現，server 會擋）
-  addEventListener("office-team-changed", async () => { await refresh().catch(() => {}); if (step === 2 && !$("#hireSeat").hidden && !busy) pickSeat(); });
+  // 填表中（S1）：只重畫部門下拉（別的欄位、打到一半的字、輸入法組字都不動；審查 hire-tags B1 N5）
+  addEventListener("office-team-changed", async () => {
+    await refresh().catch(() => {});
+    if (step === 2 && !$("#hireSeat").hidden && !busy) pickSeat();
+    const sel = !modal.hidden && step === 0 && modal.querySelector('[data-k="deptSel"]');
+    if (sel && form) { checkDept(); sel.innerHTML = deptOpts(); }
+  });
   modal.addEventListener("click", e => { if (e.target.closest('[data-act="close"]')) close(); });
   // Esc：彈窗開著，或在選座位中（就算選座卡出問題不見了）都能關掉（B7 S1）
   addEventListener("keydown", e => { if (e.key === "Escape" && (!modal.hidden || stage.classList.contains("picking"))) close(); });
@@ -143,46 +158,134 @@ export function initHire(ctx) {
   // ---------- S1 招人卡 ----------
   function idState() {
     const id = form.id;
-    if (!ID_RE.test(id)) return [false, "id 只能用小寫英文、數字和 -，2 到 24 字（開頭要是英文）"];
-    if (["atlas", "owner"].includes(id)) return [false, `id 不能用 ${id}`];
-    if (form.role === "cto" ? id !== "cto" : opts.ids.includes(id)) return [false, form.role === "cto" ? "CTO 的 id 一定是 cto" : `已經有 ${id} 了，換一個 id`];
+    if (!ID_RE.test(id)) return [false, "英文代號只能用小寫英文、數字和 -，2 到 24 字（開頭要是英文）"];
+    if (["atlas", "owner"].includes(id)) return [false, `英文代號不能用 ${id}`];
+    if (form.role === "cto" ? id !== "cto" : opts.ids.includes(id)) return [false, form.role === "cto" ? "CTO 的英文代號一定是 cto" : `已經有 ${id} 了，換一個英文代號`];
     return [true, "✓ 可以用（小寫英文、數字、-）"];
   }
+  const deptOpts = () => `${!form.newDept && !form.dept ? '<option value="" selected disabled>選一個部門</option>' : ""}${depts().map(d => `<option value="${esc(d)}"${!form.newDept && form.dept === d ? " selected" : ""}>${esc(d)}</option>`).join("")}<option value="" data-new${form.newDept ? " selected" : ""}>＋ 新部門…</option>`;
   function s1() {
     const roles = opts.roles.filter(r => r.key !== "_defaults"), noOffice = !freeOffices().length;
-    const f = (k, label, max, req, area) => `<label class="fld${area ? " wide" : ""}"><span>${label}${req ? '<i class="req">*</i>' : ""}</span>${area
-      ? `<textarea data-k="${k}" maxlength="${max}" rows="2">${esc(form[k])}</textarea>` : `<input data-k="${k}" maxlength="${max}" value="${esc(form[k])}" autocomplete="off">`}</label>`;
+    const f = (k, label, max, req, area, ph) => `<label class="fld${area ? " wide" : ""}"><span>${label}${req ? '<i class="req">*</i>' : ""}</span>${area
+      ? `<textarea data-k="${k}" maxlength="${max}" rows="${ph ? 3 : 2}"${ph ? ` placeholder="${esc(ph)}"` : ""}>${esc(form[k])}</textarea>` : `<input data-k="${k}" maxlength="${max}" value="${esc(form[k])}" autocomplete="off">`}</label>`;
     const [idOk, idMsg] = idState();
+    const deptSel = `<label class="fld"><span>部門<i class="req">*</i></span><select data-k="deptSel">${deptOpts()}</select>
+        ${form.newDept ? `<input data-k="dept" maxlength="${DEPT_MAX}" value="${esc(form.dept)}" autocomplete="off" placeholder="新部門的名字" aria-label="新部門的名字">` : ""}${deptNote ? `<small class="${deptNote.bad ? "bad" : "ok"}" id="deptMsg" role="status">${esc(deptNote.msg)}</small>` : ""}</label>`;
     return `<div class="hm-b s1">
+      ${hsBox()}
+      <p class="hm-req wide">標 <i class="req">*</i> 的是必填</p>
       <label class="fld wide"><span>職位</span><select data-k="role">${roles.map(r => `<option value="${esc(r.key)}"${form.role === r.key ? " selected" : ""}>${esc(r.title)}・${esc(r.dept)}</option>`).join("")}<option value="custom"${form.role === "custom" ? " selected" : ""}>自訂</option></select>
         <small>選「自訂」會清空下面的欄位，「負責什麼」變成必填。</small></label>
       ${f("name", "名字", 24, true)}
-      <label class="fld"><span>id<i class="req">*</i></span><input data-k="id" maxlength="24" value="${esc(form.id)}" autocomplete="off" spellcheck="false"${form.role === "cto" ? " readonly" : ""}><small class="${idOk ? "ok" : "bad"}" id="idMsg">${esc(idMsg)}</small></label>
-      ${f("dept", "部門", 16, true)}${f("title", "職稱", 32, true)}
+      <label class="fld"><span>英文代號（資料夾名稱）<i class="req">*</i></span><input data-k="id" maxlength="24" value="${esc(form.id)}" autocomplete="off" spellcheck="false"${form.role === "cto" ? " readonly" : ""} aria-describedby="idHelp idMsg"><small id="idHelp">會建立 agents/&lt;代號&gt;/ 資料夾；只能用小寫英文、數字、-；建好後不能改，通常用自動帶出的就好。</small><small class="${idOk ? "ok" : "bad"}" id="idMsg">${esc(idMsg)}</small></label>
+      ${deptSel}${f("title", "職稱", 32, true)}
       ${f("does", "負責什麼", 120, true, true)}
       ${f("not", "不做什麼", 120, false)}${f("soul", "個性", 200, false)}
-      <label class="fld wide office${noOffice ? " off" : ""}"><input type="checkbox" data-k="office"${form.office ? " checked" : ""}${noOffice ? " disabled" : ""}> 要獨立辦公室 <small>（${noOffice ? "4 間都有人，不能勾" : `${freeOffices().map(c => c.replace("-", "")).join("、")} 還空著`}）</small></label>
+      ${form.role === "cto" ? "" : f("background", "背景（選填，最多 6 行）", 300, false, true, "例：哈佛財經畢業、10 年投資研究經驗")}
+      <label class="fld wide office${noOffice ? " off" : ""}"><input type="checkbox" data-k="office"${form.office ? " checked" : ""}${noOffice ? " disabled" : ""}> 要獨立辦公室 <small>（${noOffice ? `${opts.seats.offices.length} 間都有人，不能勾` : `${freeOffices().map(c => c.replace("-", "")).join("、")} 還空著`}）</small></label>
     </div>
     <div class="hm-f"><span class="err" id="s1err" role="alert"></span><button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn primary" data-act="next">下一步：捏外型 →</button></div>`;
   }
   function wireS1() {
+    wireHs();
     modal.querySelectorAll("[data-k]").forEach(el => el.addEventListener(el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input", () => {
       const k = el.dataset.k;
-      if (k === "role") { const keep = form.name; form = roleDefaults(el.value); form.name = keep; const r = opts.roles.find(x => x.key === el.value); if (r?.look) look = { ...r.look }; return show(0); }
+      if (sug.state === "waiting") sug.dirty = true;   // 等建議時動過表單：建議到了不直接蓋（審查 B1 F1）
+      if (k === "deptSel") {   // 換部門：選「＋ 新部門」才出現輸入框（重畫後游標放進去）；選現有的就收起來
+        form.newDept = "new" in el.selectedOptions[0].dataset; form.dept = form.newDept ? "" : el.value; seat = null;
+        checkDept(); show(0); return modal.querySelector(form.newDept ? '[data-k="dept"]' : '[data-k="deptSel"]').focus();
+      }
+      if (k === "role") { const keep = form.name; form = roleDefaults(el.value); form.name = keep; const r = opts.roles.find(x => x.key === el.value); if (r?.look) look = { ...r.look }; checkDept(); return show(0); }
       form[k] = el.type === "checkbox" ? el.checked : el.value;
-      if (k === "name" && form.role === "custom" && !form._idTouched) { form.id = nextId(form.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^[^a-z]+|-+$/g, "").slice(0, 24) || ""); modal.querySelector('[data-k="id"]').value = form.id; }
+      if (k === "background") modal.querySelector("#s1err").textContent = "";   // 改了背景：舊的「最多 6 行」不再顯示
+      if (k === "name" && form.role === "custom" && !form._idTouched) { form.id = slugId(form.name); modal.querySelector('[data-k="id"]').value = form.id; }
       if (k === "id") form._idTouched = true;
       if (k === "id" || k === "name") { const [ok, msg] = idState(), m = modal.querySelector("#idMsg"); m.textContent = msg; m.className = ok ? "ok" : "bad"; }
       if (k === "office") seat = null;
     }));
+    modal.querySelector('[data-k="dept"]')?.addEventListener("change", () => { const was = form.newDept, before = deptNote?.msg; checkDept(); if (was !== form.newDept || before !== deptNote?.msg) { show(0); modal.querySelector(form.newDept ? '[data-k="dept"]' : '[data-k="deptSel"]').focus(); } });   // 打完（離開輸入框）才比對，組字中不重畫
     modal.querySelector('[data-act="next"]').onclick = () => {
       const miss = [["name", "名字"], ["dept", "部門"], ["title", "職稱"], ["does", "負責什麼"]].find(([k]) => !String(form[k]).trim());
       const [idOk, idMsg] = idState(), e = modal.querySelector("#s1err");
-      if (miss) { e.textContent = `請填「${miss[1]}」`; return modal.querySelector(`[data-k="${miss[0]}"]`).focus(); }
+      if (miss) { e.textContent = miss[0] === "dept" && !form.newDept ? "請選「部門」" : `請填「${miss[1]}」`; return modal.querySelector(`[data-k="${miss[0] === "dept" && !form.newDept ? "deptSel" : miss[0]}"]`).focus(); }
       if (!idOk) { e.textContent = idMsg; return modal.querySelector('[data-k="id"]').focus(); }
+      if (String(form.background).split("\n").filter(l => l.trim()).length > 6) { e.textContent = "背景最多 6 行"; return modal.querySelector('[data-k="background"]').focus(); }   // 空行不算（server 也會去掉）
+      const was = form.newDept; checkDept();
+      if (deptNote?.bad || was !== form.newDept) { show(0); modal.querySelector("#s1err").textContent = deptNote.msg; return modal.querySelector('[data-k="deptSel"]').focus(); }   // 太長、或新部門其實是現有的：留在 S1 讓人看到
       show(1);
     };
   }
+
+  // ---------- S1 最上面：AI 建議 ----------
+  // 頁面送一句職位描述 → server 寫 request.json＋HIRE_SUGGEST 事件 → 總經理寫建議 → 這裡輪詢拿到就填表（不會自動招聘）
+  const SUG_POLL_MS = 2000, sugWaitMs = () => globalThis.__hireSuggestWaitMs || 90_000;   // __hireSuggestWaitMs：只給 e2e 縮短 90 秒
+  function hsStatus() {
+    const late = sug.state === "waiting" && Date.now() - sug.at >= sugWaitMs();
+    return {
+      idle: `打一句職位描述，${GM} 幫你填下面的欄位；填好都可以再改，不會自動招聘。`,
+      waiting: late ? `${GM} 可能沒在線：可以自己填，或稍後再按一次。` : `${GM} 想一下…`,
+      ready: `✓ 已填入 ${GM} 的建議，下面都可以再改；不滿意按「換一組」。`,
+      arrived: `${GM} 的建議到了：按「套用」會換掉下面的欄位；不用就繼續自己填。`,
+      bad: "建議格式有誤，請再按一次。",
+      error: sug.msg,
+    }[sug.state] || "";
+  }
+  const hsBusy = () => sug.state === "waiting" && Date.now() - sug.at < sugWaitMs();
+  function hsBox() {
+    return `<div class="fld wide hs"><label for="hsText">✨ AI 建議</label>
+      <div class="hs-row"><input id="hsText" maxlength="100" value="${esc(sug.text)}" placeholder="例：行銷企劃、前端工程師、客服專員" autocomplete="off" aria-describedby="hsMsg">
+        <button type="button" class="btn" data-act="suggest"${hsBusy() ? " disabled" : ""}>${sug.filled ? "換一組" : "幫我填"}</button>
+        <button type="button" class="btn primary" data-act="apply"${sug.state === "arrived" ? "" : " hidden"}>套用</button></div>
+      <small id="hsMsg" role="status" class="${hsCls()}">${esc(hsStatus())}</small></div>`;
+  }
+  const hsCls = () => ["ready", "arrived"].includes(sug.state) ? "ok" : sug.state === "error" || sug.state === "bad" ? "bad" : "";
+  function hsPaint() {   // 只更新狀態那一行和按鈕，不重畫表單（打到一半的字不動）
+    const m = modal.querySelector("#hsMsg"), b = modal.querySelector('[data-act="suggest"]'), a = modal.querySelector('[data-act="apply"]');
+    if (!m || !b) return;
+    m.textContent = hsStatus(); m.className = hsCls();
+    b.disabled = hsBusy(); b.textContent = sug.filled ? "換一組" : "幫我填";
+    if (a) a.hidden = sug.state !== "arrived";
+  }
+  function wireHs() {
+    const t = modal.querySelector("#hsText");
+    t.addEventListener("input", () => { sug.text = t.value; });
+    t.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); askSuggest(); } });
+    modal.querySelector('[data-act="suggest"]').onclick = askSuggest;
+    modal.querySelector('[data-act="apply"]').onclick = () => { if (sug.state === "arrived") fillSuggest(sug.pending); };
+  }
+  async function askSuggest() {
+    const text = sug.text.trim();
+    if (hsBusy()) return;
+    if (!text) { Object.assign(sug, { state: "error", msg: "先打一句職位描述，例：行銷企劃、前端工程師、客服專員" }); hsPaint(); return modal.querySelector("#hsText")?.focus(); }
+    const r = await api("/api/hire/suggest", { text, ...(sug.filled && sug.id && sug.text.trim() === sug.sent ? { prev: sug.id } : {}) }).catch(() => ({ ok: false, error: "連不上辦公室 server" }));
+    if (!r.ok) { Object.assign(sug, { state: "error", msg: r.error || "送不出去，請再試一次" }); return hsPaint(); }
+    Object.assign(sug, { id: r.id, sent: text, state: "waiting", at: Date.now(), msg: "", dirty: false, pending: null }); hsPaint();
+    pollSuggest(r.id);
+  }
+  let pollTok = 0;   // 同一時間只有一個輪詢（S1 重畫、從 S2 回來都會重新開始）
+  async function pollSuggest(id) {
+    const tok = ++pollTok, alive = () => tok === pollTok && sug.id === id && sug.state === "waiting" && !modal.hidden && step === 0;
+    while (alive()) {
+      await new Promise(res => setTimeout(res, SUG_POLL_MS));
+      if (!alive()) return;
+      let r; try { r = await (await fetch(`/api/hire/suggest?id=${encodeURIComponent(id)}`, { cache: "no-store" })).json(); } catch { r = null; }
+      if (!alive()) return;
+      // 晚到（過了 90 秒、老闆可能已經自己填）或等的時候動過表單：不直接蓋，顯示「建議到了」＋「套用」（審查 B1 F1）
+      if (r?.state === "ready" && (sug.dirty || Date.now() - sug.at >= sugWaitMs())) { Object.assign(sug, { state: "arrived", pending: r.suggestion }); return hsPaint(); }
+      if (r?.state === "ready") return fillSuggest(r.suggestion);
+      if (r?.state === "bad") { sug.state = "bad"; return hsPaint(); }
+      hsPaint();   // 還在等：過 90 秒換成「可能沒在線」，按鈕可以再按
+    }
+  }
+  function fillSuggest(s) {
+    const office = form.office;
+    form = { ...roleDefaults("custom"), name: s.name, title: s.title, does: s.does, not: s.not, soul: s.soul.split("\n").join("、"), background: s.background || "", office };   // 個性是單行輸入框：多行接成一行；舊的建議沒有 background
+    form.newDept = !depts().includes(s.dept); form.dept = s.dept; form.id = slugId(s.name);
+    Object.assign(sug, { state: "ready", filled: true });
+    seat = null; checkDept(); show(0);
+    modal.querySelector('[data-act="suggest"]')?.focus();
+  }
+  const slugId = name => nextId(name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^[^a-z]+|-+$/g, "").slice(0, 24) || "");
 
   // ---------- S2 捏外型 ----------
   // 預覽：整個頁面共用一個 renderer（換選項時只把它的 canvas 搬進新的版面），舊的人 release()，不會每點一下就多一個 WebGL context（B6 R2）
@@ -192,10 +295,10 @@ export function initHire(ctx) {
     return `<div class="hm-b s2">
       <div class="pv" id="pvBox"><button type="button" class="rot l" data-rot="-1" aria-label="向左轉">⟲</button><button type="button" class="rot r" data-rot="1" aria-label="向右轉">⟳</button></div>
       <div class="opts">
-        <div class="grp"><h4>臉和髮型<span>12 選 1 · ${modelName(look.head)}</span></h4><div class="thumbs heads">${MODELS.map(m => `<button type="button" class="th${m === look.head ? " sel" : ""}" data-head="${m}" aria-label="頭 ${modelName(m)}" aria-pressed="${m === look.head}"><img alt=""></button>`).join("")}</div></div>
-        <div class="grp"><h4>身體和服裝款式<span>12 選 1 · ${modelName(look.body)}</span></h4><div class="thumbs bodies">${MODELS.map(m => `<button type="button" class="th${m === look.body ? " sel" : ""}" data-body="${m}" aria-label="身體 ${modelName(m)}" aria-pressed="${m === look.body}"><img alt=""></button>`).join("")}</div></div>
-        <div class="grp"><h4>服裝顏色<span>${OUTFIT_NAMES[look.outfit]}</span></h4><div class="dots">${OUTFIT_COLORS.map((c, k) => `<button type="button" class="dot${k === look.outfit ? " sel" : ""}" data-outfit="${k}" style="--d:${c}" aria-label="${OUTFIT_NAMES[k]}" aria-pressed="${k === look.outfit}"></button>`).join("")}</div></div>
-        <div class="grp"><h4>膚色<span>${look.skin == null ? "原色" : SKIN_NAMES[look.skin]}</span></h4><div class="dots">${SKIN_TONES.map((c, k) => `<button type="button" class="dot${k === look.skin ? " sel" : ""}" data-skin="${k}" style="--d:${c}" aria-label="${SKIN_NAMES[k]}" aria-pressed="${k === look.skin}"></button>`).join("")}</div></div>
+        <div class="grp"><h4>臉和髮型<span>12 選 1 · ${modelName(look.head)}</span></h4><div class="thumbs heads">${MODELS.map(m => `<button type="button" class="lkth${m === look.head ? " sel" : ""}" data-head="${m}" aria-label="頭 ${modelName(m)}" aria-pressed="${m === look.head}"><img alt=""></button>`).join("")}</div></div>
+        <div class="grp"><h4>身體和服裝款式<span>12 選 1 · ${modelName(look.body)}</span></h4><div class="thumbs bodies">${MODELS.map(m => `<button type="button" class="lkth${m === look.body ? " sel" : ""}" data-body="${m}" aria-label="身體 ${modelName(m)}" aria-pressed="${m === look.body}"><img alt=""></button>`).join("")}</div></div>
+        <div class="grp"><h4>服裝顏色<span>${OUTFIT_NAMES[look.outfit]}</span></h4><div class="dots">${OUTFIT_COLORS.map((c, k) => `<button type="button" class="lkdot${k === look.outfit ? " sel" : ""}" data-outfit="${k}" style="--d:${c}" aria-label="${OUTFIT_NAMES[k]}" aria-pressed="${k === look.outfit}"></button>`).join("")}</div></div>
+        <div class="grp"><h4>膚色<span>${look.skin == null ? "原色" : SKIN_NAMES[look.skin]}</span></h4><div class="dots">${SKIN_TONES.map((c, k) => `<button type="button" class="lkdot${k === look.skin ? " sel" : ""}" data-skin="${k}" style="--d:${c}" aria-label="${SKIN_NAMES[k]}" aria-pressed="${k === look.skin}"></button>`).join("")}</div></div>
       </div></div>
     <div class="hm-f"><button type="button" class="btn" data-act="rand">🎲 隨機</button><span class="sp"></span><button type="button" class="btn" data-act="back">← 上一步</button><button type="button" class="btn primary" data-act="next">下一步：選座位 →</button></div>`;
   }
@@ -241,7 +344,8 @@ export function initHire(ctx) {
   let chips = [], ring = null, saved = null;
   // 只挑畫面上有畫出來的座位（PLAN 是頁面載入時算的；名單在畫面開著時變了，opts 可能多出一座還沒畫的桌島，B7 S1）
   const drawn = new Set(PLAN.seats.map(q => q.code));
-  const usable = c => !!c && drawn.has(c) && !opts.seats.taken[c];
+  const takenBy = c => mode === "move" && opts.seats.taken[c] === moving ? null : opts.seats.taken[c];   // 換座位：自己現在的位子也能選（B3 G1）
+  const usable = c => !!c && drawn.has(c) && !takenBy(c);
   function defaultSeat() {
     if (form.office) { const o = freeOffices().find(usable); return o ? [o, "先幫你選了第一間空的獨立辦公室。想坐別間，點一間空的就好。"] : [null, ""]; }
     const mine = opts.seats.islands.find(s => s.dept === form.dept);
@@ -265,13 +369,15 @@ export function initHire(ctx) {
     if (!seat || !selectable(seat)) { [seat, why] = mode === "move" ? [null, ""] : defaultSeat(); }
     else why = "";
     saved ??= { t: controls.target.clone(), p: camera.position.clone(), z: camera.zoom };
-    const a = camera.right - camera.left, zoom = a / 2 / 9.6, cz = mode === "move" || form?.office ? -3 : (PLAN.islands.at(-1).cz + PLAN.islands[0].cz) / 2;
+    // 換座位、招人勾了「要獨立辦公室」：框住整層樓（樓層中心、zoom 1），北牆、西翼辦公室和 4 座桌島的座位在 375／1280／2560 都看得到（B4 K1、R3 A）。其他新招人維持原本的取景
+    const whole = mode === "move" || !!form?.office, F = PLAN.floor, a = camera.right - camera.left, zoom = whole ? 1 : a / 2 / 9.6, cx = whole ? (F.x0 + F.x1) / 2 : 0;
+    const cz = whole ? (F.z0 + F.z1) / 2 : (PLAN.islands.at(-1).cz + PLAN.islands[0].cz) / 2;
     const off = camera.position.clone().sub(controls.target);
-    controls.target.set(0, 0, cz); camera.position.copy(controls.target).add(off); camera.zoom = Math.max(1, zoom); camera.updateProjectionMatrix(); controls.update();
+    controls.target.set(cx, 0, cz); camera.position.copy(controls.target).add(off); camera.zoom = Math.max(1, zoom); camera.updateProjectionMatrix(); controls.update();
     for (const c of chips) c.removeFromParent();
     chips = [];
     for (const q of PLAN.seats.filter(q => !q.code.startsWith("L-"))) {
-      const who = opts.seats.taken[q.code], el = document.createElement(who ? "div" : "button");
+      const who = takenBy(q.code), el = document.createElement(who ? "div" : "button");
       el.className = "seatchip" + (who ? " taken" : selectable(q.code) ? "" : " no") + (q.code === seat ? " sel" : "");
       el.dataset.code = q.code;
       if (who) el.textContent = `${q.code} ${AGENTS[who]?.name || who}`;
@@ -316,6 +422,7 @@ export function initHire(ctx) {
     stage.classList.remove("picking");
     $("#hireBar").hidden = true; $("#hireLegend").hidden = true; $("#hireSeat").hidden = true;
     if (saved) { controls.target.copy(saved.t); camera.position.copy(saved.p); camera.zoom = saved.z; camera.updateProjectionMatrix(); controls.update(); saved = null; }
+    dispatchEvent(new Event("office-camera-restored"));   // 會議那邊再判斷一次要不要拉回全景（meeting-ui B1 H8）
   }
   async function startMove(id) {
     if (!WRITABLE || DEMO) return;
@@ -326,7 +433,7 @@ export function initHire(ctx) {
 
   // ---------- S4 確認 ----------
   function s4() {
-    const tags = `<span class="tg">頭 ${modelName(look.head)}</span><span class="tg">身 ${modelName(look.body)}</span><span class="tg"><i style="background:${OUTFIT_COLORS[look.outfit]}"></i>${OUTFIT_NAMES[look.outfit]}</span><span class="tg"><i style="background:${SKIN_TONES[look.skin ?? 1]}"></i>膚色 ${SKIN_NAMES[look.skin ?? 1]}</span>`;
+    const tags = `<span class="lktg">頭 ${modelName(look.head)}</span><span class="lktg">身 ${modelName(look.body)}</span><span class="lktg"><i style="background:${OUTFIT_COLORS[look.outfit]}"></i>${OUTFIT_NAMES[look.outfit]}</span><span class="lktg"><i style="background:${SKIN_TONES[look.skin ?? 1]}"></i>膚色 ${SKIN_NAMES[look.skin ?? 1]}</span>`;
     const back = err?.to === 1 ? "回去改 id" : err?.to === 2 ? "回去選座位" : err?.to === 0 ? "回去改" : "← 上一步";
     return `<div class="hm-b s4"><img class="big" id="s4img" alt="${esc(form.name)} 的外型" width="220" height="260">
       <dl>
@@ -335,7 +442,7 @@ export function initHire(ctx) {
         <dt>座位</dt><dd><b>${esc(seat)}</b> <span class="mut">${esc(seatName(seat))}</span></dd>
         <dt>外型</dt><dd class="tags">${tags}</dd>
         <dt>負責什麼</dt><dd>${esc(form.does)}</dd>
-        ${form.not ? `<dt>不做什麼</dt><dd>${esc(form.not)}</dd>` : ""}${form.soul ? `<dt>個性</dt><dd>${esc(form.soul)}</dd>` : ""}
+        ${form.not ? `<dt>不做什麼</dt><dd>${esc(form.not)}</dd>` : ""}${form.soul ? `<dt>個性</dt><dd>${esc(form.soul)}</dd>` : ""}${form.background.trim() ? `<dt>背景</dt><dd>${esc(form.background.trim()).replace(/\n+/g, "<br>")}</dd>` : ""}
       </dl>
       <p class="note">按「招聘」會建立 <code>agents/${esc(form.id)}/</code> 並加進名單。${esc(form.name)} 會先坐到 ${esc(seat)}，身上是灰色的；等 ${esc(GM)} 做完新人訓練，才算上班。</p>
       ${err ? `<p class="err" role="alert">${esc(err.msg)}</p>` : ""}</div>

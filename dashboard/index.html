@@ -7,20 +7,20 @@
 <style>
 :root {
   --bg: #eef0f3; --panel: #ffffff; --panel-2: #f6f7f9; --text: #16181d; --muted: #6b7280; --line: #e3e5ea;
-  --accent: #4f5dff; --ok: #16a36a; --warn: #d48806; --stage: #dfe3ea;
+  --accent: #4f5dff; --ok: #16a36a; --warn: #d48806; --warn-text: #b45309; --ok-text: #15803d; --stage: #dfe3ea;   /* --warn-text／--ok-text：琥珀、綠色的狀態字（等你看、完成），light／dark 都過 AA 4.5（審查 B4 N1、N2）；--warn、--ok 照舊給框線、色點 */
   --c-atlas: #4f5dff; --c-dev: #8b5cf6;
   --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0d0f13; --panel: #151820; --panel-2: #1b1f29; --text: #e8eaf0; --muted: #9aa1ae; --line: #252a35;
-    --accent: #8d97ff; --ok: #4fd39a; --warn: #f2b84b; --stage: #161a22;
+    --accent: #8d97ff; --ok: #4fd39a; --warn: #f2b84b; --warn-text: #f2b84b; --ok-text: #4fd39a; --stage: #161a22;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
   }
 }
 :root[data-theme="dark"] {
   --bg: #0d0f13; --panel: #151820; --panel-2: #1b1f29; --text: #e8eaf0; --muted: #9aa1ae; --line: #252a35;
-  --accent: #8d97ff; --ok: #4fd39a; --warn: #f2b84b; --stage: #161a22;
+  --accent: #8d97ff; --ok: #4fd39a; --warn: #f2b84b; --warn-text: #f2b84b; --ok-text: #4fd39a; --stage: #161a22;
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
 }
 * { box-sizing: border-box; }
@@ -35,6 +35,10 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: blink 1.6s infinite; }
 @keyframes blink { 50% { opacity: .3; } }
 .kpis { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.music { display: flex; align-items: center; gap: 8px; }
+.music .btn { min-height: 36px; white-space: nowrap; }
+.music .btn[data-state="waiting"] { border-color: var(--warn); color: var(--warn-text); }
+.music input[type="range"] { width: 80px; accent-color: var(--accent); }
 .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; min-width: 92px; }
 .kpi .k { font-size: 11px; color: var(--muted); }
 .kpi .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -66,11 +70,47 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 /* 卡住泡泡（server 的 wait 事件）：等老闆回覆黃色、等權限紅色；跟一般對話泡泡分開，不會被 hush 收掉 */
 .tag .wait { width: max-content; margin: 0 auto 3px; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; background: #fff3c4; color: #6b4a00; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
 .tag .wait.perm { background: #ffd9d9; color: #8a1c1c; }
+.tag .wait { pointer-events: auto; cursor: pointer; }   /* 點了看要你回什麼（老闆 2026-11-12） */
 .tag .wait[hidden] { display: none; }
 /* 部門 context 血條（資訊卡）：<200K 綠、200–350K 黃、≥350K 紅 */
 .ctxbar { height: 8px; border-radius: 4px; background: rgba(127,127,127,.22); overflow: hidden; margin-top: 4px; }
 .ctxbar > i { display: block; height: 100%; }
-.tag .name { font-size: 11px; font-weight: 700; color: #fff; background: var(--c); padding: 1px 8px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.2); white-space: nowrap; pointer-events: auto; cursor: pointer; }
+/* 名牌（office-polish，plan-T1 rev1 §2）：小名牌＝狀態燈＋名字（暖白半透明、左邊一條部門色）；.big（有事）或 .peek（滑過、focus）＝白色泡泡兩行 */
+.tag .pl { display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: auto; transition: transform .16s ease, box-shadow .16s ease; }
+.tag .hd { display: none; }
+.tag .name { all: unset; box-sizing: border-box; display: inline-block; font-size: 12px; font-weight: 700; line-height: 17px; color: #2b2520; background: rgba(255,253,248,.88); padding: 0 8px 0 6px; border-radius: 999px; border-left: 3px solid var(--c); box-shadow: 0 1px 4px rgba(0,0,0,.2); white-space: nowrap; cursor: pointer; text-align: center; }
+.tag .name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 狀態燈：顏色＋形狀（B1 M5）。等你＝實心＋外圈、工作＝實心、等別人＝空心圈、待命＝小灰點、沒 session＝虛線圈（.nosess 的 ◌） */
+.tag .name::before, .tag .hd::before { content: ""; display: inline-block; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; background: #9aa1ae; flex: none; }
+.tag[data-lt="idle"] .name::before, .tag[data-lt="idle"] .hd::before { width: 5px; height: 5px; vertical-align: 2px; }
+.tag[data-lt="work"] .name::before, .tag[data-lt="work"] .hd::before { background: #16a36a; }
+.tag[data-lt="rev"] .name::before, .tag[data-lt="rev"] .hd::before { background: #d48806; }
+.tag[data-lt="wait"] .name::before, .tag[data-lt="wait"] .hd::before { background: transparent; border: 2px solid #d48806; }
+.tag[data-lt="ask"] .name::before, .tag[data-lt="ask"] .hd::before { background: #f59e0b; box-shadow: 0 0 0 2px #fffdf8, 0 0 0 3.5px #f59e0b; animation: lt-breathe 2s ease-in-out infinite; }
+.tag[data-lt="perm"] .name::before, .tag[data-lt="perm"] .hd::before { background: #dc2626; box-shadow: 0 0 0 2px #fffdf8, 0 0 0 3.5px #dc2626; }
+@keyframes lt-breathe { 50% { box-shadow: 0 0 0 2px #fffdf8, 0 0 0 5px rgba(245,158,11,.55); } }
+.tag:is(.big, .peek) .pl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0; row-gap: 1px; max-width: 210px; background: #fffdf8; color: #1f2329; border-radius: 14px; border-left: 3px solid var(--c); padding: 5px 11px 6px 9px; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+.tag.peek .pl { transform: scale(1.02); }
+.tag:is(.big, .peek) .hd { display: flex; align-items: center; grid-column: 1 / -1; min-width: 0; font-size: 13px; font-weight: 700; line-height: 17px; white-space: nowrap; cursor: pointer; }
+.tag:is(.big, .peek) .hd::before { width: 9px; height: 9px; margin-right: 6px; }
+.tag:is(.big, .peek)[data-lt="idle"] .hd::before { width: 6px; height: 6px; }
+.tag .hd .ttl { overflow: hidden; text-overflow: ellipsis; }
+.tag .hd .ic { margin-left: 6px; font-size: 12px; font-weight: 700; color: #b45309; white-space: nowrap; }
+.tag .hd .ic:empty { display: none; }
+.tag:is(.big, .peek) .name { grid-row: 2; grid-column: 1; background: none; box-shadow: none; border: 0; padding: 0; font-size: 12px; font-weight: 600; line-height: 16px; color: #5b6270; }
+.tag:is(.big, .peek) .name::before { display: none; }
+.tag:is(.big, .peek) .name .title { display: none !important; }
+.tag:is(.big, .peek) :is(.st, .mt) { grid-row: 2; grid-column: 2; min-width: 0; }
+.tag:is(.big, .peek) .pl .st.k2 { width: auto; margin: 0; max-width: none; padding: 0; background: none; box-shadow: none; border-radius: 0; font-size: 12px; line-height: 16px; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }   /* .pl：要蓋過 .k2.blocked／.wait 的底色 */
+.tag:is(.big, .peek) .st.k2 .d { display: none; }
+.tag:is(.big, .peek) .st.k2 .t::before { content: "・"; color: #9aa1ae; font-weight: 400; }
+.tag:is(.big, .peek) .st.k2 .tl { grid-column: 1 / -1; }
+.tag:is(.big, .peek) .mt { margin: 0 0 0 6px; justify-self: start; }
+.tag:not(.big):not(.peek) :is(.st, .mt) { display: none; }
+.tag.inmeet:not(.big):not(.peek):not(.askcard) .mt:not([hidden]) { display: block; margin: 0 auto 2px; width: max-content; }   /* 會議室座位近：與會者留小名牌＋會議標籤（跟以前一樣），不變大泡泡（設計師 R3） */
+.tag.askcard .mt { display: none; }   /* 開會中又在等你：任務卡蓋過會議標籤 */
+.k2.ask .s { color: #b45309; } .k2.ask .t { color: #78350f; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .tag .pl { transition: none; } .tag.peek .pl { transform: none; } .tag .name::before, .tag .hd::before { animation: none !important; } }
 /* 點員工跳出的資訊卡（Desktop 版只能看，要說話到側欄點他的 session） */
 .person { position: absolute; top: 12px; right: 12px; width: 300px; max-height: calc(100% - 24px); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); z-index: 7; overflow: hidden; }
 .person[hidden] { display: none; }
@@ -87,9 +127,11 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .tag .bubble { max-width: 200px; width: max-content; background: rgba(255,255,255,.96); color: #16181d; border-radius: 10px; padding: 6px 9px; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0,0,0,.18); opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
 .tag .bubble.show { opacity: 1; transform: none; }
 .tag .bubble .tool { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--c); font-weight: 700; margin-right: 4px; }
-.room-tag { font-size: 11px; font-weight: 700; color: #f1ece4; background: rgba(30,26,22,.72); padding: 2px 9px; border-radius: 999px; white-space: nowrap; letter-spacing: .03em; }
+.room-tag { font-size: 10px; font-weight: 700; color: rgba(74,58,44,.66); background: rgba(255,253,248,.38); padding: 0 6px; border-radius: 999px; white-space: nowrap; letter-spacing: .04em; }   /* 地點名牌降調：淡字、淡底，不跟人名搶（plan §2.4） */
 .toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -12px); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 12px; padding: 8px 14px; display: flex; gap: 10px; align-items: center; opacity: 0; transition: opacity .35s, transform .35s; z-index: 5; max-width: 86%; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast:not(.show) { pointer-events: none; }
+.toast.show { z-index: 7; }   /* 通知蓋過「＋招人」（z 6）：手機上兩個都在左上 */
 .toast .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
 .toast b { display: block; font-size: 14px; }
 .toast span { font-size: 12px; color: var(--muted); }
@@ -105,7 +147,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .mav { width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 800; }
 .member .n { font-weight: 700; font-size: 13px; }
 .member .t { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
-.pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; display: inline-block; }
 .pill.idle { color: var(--muted); background: var(--panel-2); }
 .pill.thinking { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .pill.working { color: var(--c-dev); background: color-mix(in srgb, var(--c-dev) 12%, transparent); }
@@ -130,6 +172,58 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .ev .who { font-weight: 700; color: var(--c); }
 .view-tab { display: none; }
 .view-tab.on { display: block; }
+/* 組織圖分頁（office-orgchart T1-rev3）：由上往下的方塊圖 CEO → COO → 一排 C-level（水平連接線）→ 各自的下屬（縮排樹）；
+   其他直屬總經理的人在下面的網格。只用現有的色彩變數；長字換行；窄螢幕 C-level 改直排，不橫向捲動 */
+.org { padding: 16px; overflow-wrap: break-word; }   /* T1-rev4：anywhere 會讓欄位縮到比一個英文字還窄、字從中間斷（Pr／oduct）；break-word 只在一個字真的放不下時才斷 */
+.org-sum, .org-empty { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+.org-empty { margin: 8px 0 0; text-align: center; }
+:where(.org) ul { list-style: none; margin: 0; padding: 0; }   /* :where：權重壓到最低，下面各種 ul 自己的 padding 才蓋得過 */
+.org-chart, .org-down { text-align: center; }
+.org-down, .org-row { position: relative; padding-top: 20px; }
+.org-down::before, .org-row::before { content: ""; position: absolute; left: 50%; top: 0; height: 20px; border-left: 2px solid var(--line); }
+.org-card { display: inline-block; max-width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; vertical-align: top; text-align: left; }
+.org-card b { margin-right: 6px; }
+.org-t { color: var(--muted); }
+.org-d { color: var(--muted); font-size: 12px; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.org-l2 { display: block; margin-top: 2px; } .org-l2 .org-t { margin-right: 0; }
+.org-row .org-tree .org-l2 { font-size: 12px; }
+/* T1-rev4：C-level 那排有 7、8 欄時每欄只剩 ~150px：縮排樹的左邊距、卡片 padding 縮小，展開三角形和名字才在同一行 */
+.org-row .org-tree { padding-left: 4px; } .org-row .org-tree li { padding-left: 12px; } .org-row .org-tree .org-card { padding: 6px 8px; }
+.org-p summary { cursor: pointer; }
+.org-p p { margin: 4px 0 2px; color: var(--muted); font-size: 13px; }
+.org-ceo, .org-coo { min-width: 180px; padding: 12px 20px; text-align: center; font-size: 16px; }
+.org-coo { background: var(--accent); border-color: var(--accent); }
+.org-coo, .org-coo .org-t { color: var(--panel); }
+.org-c { min-width: 120px; text-align: center; padding: 10px 14px; border-top: 3px solid var(--accent); }
+.org-c b, .org-ceo b, .org-coo b { display: block; margin: 0; }
+.org-c summary, .org-ceo, .org-coo { list-style: none; } .org-c summary::-webkit-details-marker { display: none; }
+/* C-level 那排：每格上方一條垂直短線，橫線接起第一格到最後一格的中心 */
+.org-row { display: flex; justify-content: center; }
+.org-row > li { position: relative; padding: 20px 6px 0; flex: 0 1 220px; min-width: 0; }
+.org-row > li::before { content: ""; position: absolute; top: 0; left: 0; right: 0; border-top: 2px solid var(--line); }
+.org-row > li:first-child::before { left: 50%; } .org-row > li:last-child::before { right: 50%; } .org-row > li:only-child::before { display: none; }
+.org-row > li::after { content: ""; position: absolute; top: 0; left: 50%; height: 20px; border-left: 2px solid var(--line); }
+.org-row > li > .org-card { width: 100%; }
+/* 下屬：縮排樹（每人左邊一條線＋短橫線） */
+.org-tree { text-align: left; padding-left: 14px; margin-top: 6px; }
+.org-tree li { position: relative; padding: 4px 0 4px 14px; font-size: 13px; }
+.org-tree li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 2px solid var(--line); }
+.org-tree li:last-child::before { bottom: auto; height: 22px; }
+.org-tree li::after { content: ""; position: absolute; left: 0; top: 22px; width: 12px; border-top: 2px solid var(--line); }
+/* 直屬總經理、不是 C-level 的人：網格 */
+.org-direct { margin-top: 22px; padding-top: 12px; border-top: 1px dashed var(--line); text-align: left; }
+.org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.org-grid > li > .org-card { width: 100%; }
+@media (max-width: 560px) {   /* 窄螢幕：C-level 直排，左邊一條線串起來 */
+  .org-row { display: block; text-align: left; padding: 12px 0 0 14px; }
+  .org-row::before { display: none; }
+  .org-row > li { padding: 6px 0 6px 14px; }
+  .org-row > li::before { left: 0; right: auto; top: 0; bottom: 0; border-top: 0; border-left: 2px solid var(--line); }
+  .org-row > li:first-child::before { left: 0; } .org-row > li:last-child::before { right: auto; bottom: auto; height: 30px; } .org-row > li:only-child::before { display: block; }
+  .org-row > li::after { left: 0; top: 30px; height: 0; width: 12px; border-left: 0; border-top: 2px solid var(--line); }
+  .org-c { text-align: left; } .org-c b { display: inline; margin-right: 6px; }
+  .org-grid { grid-template-columns: 1fr; }
+}
 .thoughts { padding: 8px 16px 16px; }
 .th { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .th .mav { width: 30px; height: 30px; font-size: 13px; }
@@ -150,29 +244,111 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 /* P 中央大廳：頭上的工作泡泡、左側名冊、右上小地圖、書架、工作狀態 */
 .tag .st { width: max-content; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto 2px; padding: 1px 7px; border-radius: 7px; font-size: 10.5px; background: #fffdf8; color: #3b3127; border-left: 3px solid #22c55e; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
 .tag .st.wait { background: #fff4d6; color: #7a4b00; border-left-color: #f59e0b; font-weight: 600; }
-.tag .st.blocked { background: #ffe1e1; color: #8a1c1c; border-left-color: #dc2626; font-weight: 600; }
+.tag .st.blocked { background: #fef3c7; color: #78350f; border-left-color: #f59e0b; font-weight: 600; }
 .tag .st[hidden] { display: none; }
+/* ★2 任務卡（R1 定稿 A：跟 say() 合併成一張卡；CSS 照 R1-proto/dir.css 的 .k2） */
+.tag .st.k2 { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; align-items: center; column-gap: 5px; max-width: 180px; padding: 2px 8px 2px 7px; border-left: 0; border-radius: 8px; background: #fff; color: #1f2329; font-size: 11px; line-height: 16px; font-weight: 400; box-shadow: 0 2px 6px rgba(0,0,0,.22); }
+.tag .st.k2[hidden] { display: none; }
+.k2 .d { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+.k2 .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k2 .t b { font-weight: 700; margin-right: 1px; }
+.k2 .nt { color: #9aa1ae; }
+.k2 .s { font-size: 10px; font-weight: 700; color: #15803d; white-space: nowrap; }
+.k2.work:not(.rev) .s { display: none; }   /* 進行中只用綠點（R1：每張都寫「進行中」是重複資訊） */
+.k2.rev .d { background: #f59e0b; } .k2.rev .s { color: #b45309; }
+.tag .st.k2.wait { background: #fff8e6; } .k2.wait .d { background: #f59e0b; } .k2.wait .t { color: #7a4b00; font-weight: 600; }
+.tag .st.k2.blocked { background: #fef3c7; } .k2.blocked .d { background: #f59e0b; } .k2.blocked .t { color: #78350f; } .k2.blocked .s { color: #b45309; }   /* 等老闆拍板：琥珀色，不要看起來像出事（老闆） */
+.k2 .tl { grid-column: 2 / 4; font: 10px/14px ui-monospace, Menlo, monospace; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* say() 寫在第二行，8 秒沒新工具就收回 */
+.k2 .tl em { font-style: normal; font-weight: 700; color: var(--c); }
+.tag .mt { width: max-content; margin: 0 auto 2px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: color-mix(in srgb, var(--ok) 18%, #fff); color: #0f5132; }
+.tag .mt.speak { background: #16a36a; color: #fff; }
+.tag .mt.wait { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+.mcap .go .who { display: flex; }
+.mcap .go .mav { width: 20px; height: 20px; border-radius: 50%; background: var(--a, #6b7280); color: #fff; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; margin-left: -5px; box-shadow: 0 0 0 2px var(--panel); }
+.mcap .go .mav.more { background: #6b7280; }
+.mcap .go.late { border-color: var(--warn); }
+.tag .mt[hidden] { display: none; }
+.tag.inmeet .name .title { display: none; }   /* 開會時名牌只寫名字：會議室裡座位近，連職稱的名牌會疊在一起（設計師 R3） */
+.mcap { display: flex; align-items: center; gap: 6px; margin: 0 auto; min-width: 0; max-width: 520px; }
+.mcap[hidden] { display: none; }
+.mcap .go { display: flex; align-items: center; gap: 8px; min-width: 0; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; box-shadow: var(--shadow); color: var(--text); }
+.mcap .go b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcap .go i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--ok)); flex: none; }
+.mcap .go .n { color: var(--muted); white-space: nowrap; }
+/* ★1 開工中（R1 定稿 B）：每件任務一格色段＋「2／5・約剩 1.6 小時」 */
+.mcap .go .seg { display: inline-flex; gap: 2px; flex: none; }
+.mcap .go .seg s { width: 9px; height: 7px; border-radius: 2px; background: #d1d5db; }
+.mcap .go .seg s.d { background: #16a34a; } .mcap .go .seg s.r { background: #4f5dff; } .mcap .go .seg s.b { background: #f59e0b; }
+.mcap .go .seg s.f { background: repeating-linear-gradient(135deg, #4f5dff 0 2px, #a5b4fc 2px 4px); } .mcap .go .seg s.j { background: #94a3b8; }   /* 調整中：藍色斜紋；總經理處理中：淺灰藍，跟進行中的藍明度拉開（審查 B1 Q1、B2 N2） */
+.mcap .go .n em { font-style: normal; font-weight: 700; } .mcap .go .n em.bad { color: var(--warn-text); } .mcap .go .n em.ok { color: var(--ok-text); }
+.mcap .go .n sup { font-size: 10px; color: #b45309; font-weight: 700; margin-left: 1px; vertical-align: 2px; }
+.mcap { position: relative; transition: opacity 3s linear; }
+/* ★3 卡住通知（R1 定稿 B）：從膠囊下面長出來，一直留到按「打開會議」或 × */
+.stk { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; width: max-content; max-width: 420px;
+  background: var(--panel); border: 1px solid #fcd34d; border-radius: 12px; padding: 8px 8px 8px 12px; box-shadow: var(--shadow); color: var(--text); }
+.stk[hidden] { display: none; }
+.stk::before { content: ""; position: absolute; top: -6px; left: 50%; width: 10px; height: 10px; background: var(--panel); border-left: 1px solid #fcd34d; border-top: 1px solid #fcd34d; transform: translateX(-50%) rotate(45deg); }
+.stk .dot { width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; flex: none; }
+.stk .tx { min-width: 0; } .stk b { display: block; font-size: 13.5px; } .stk .tx span { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stk .more { font-size: 11px; color: var(--muted); background: var(--panel-2); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.stk .more[hidden] { display: none; }
+.stk .tg { border: 0; background: #b45309; color: #fff; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 8px; white-space: nowrap; cursor: pointer; }
+.stk .x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+
+.mcap .cam { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; color: var(--text); }
+@media (max-width: 600px) { .mcap { order: 9; width: 100%; max-width: none; } .mcap .go .who { display: none; } .mcap .go b { max-width: 70px; } .mcap .go .n sup { display: none; }   /* 手機留 .n（開工中的進度在這裡；R1 #3），只藏頭像 */
+  .stk { left: 0; transform: none; width: calc(100vw - 32px); max-width: none; } .stk::before { left: 60px; } }
 .tag.hid, .room-tag.hid { display: none; }
+.stage.no-dept .room-tag { display: none; }   /* 工具列「地點名牌」關掉：桌島、辦公室、咖啡吧、會議室、入口…所有樓層名牌；人頭上的名牌不受影響（老闆 2026-11-11） */
 .rail { position: absolute; left: 10px; top: 10px; max-height: calc(100% - 20px); z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 8px 5px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; }
 .rail .r { all: unset; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 46px; font-size: 10px; color: var(--text); cursor: pointer; text-align: center; }
 .rail .r:focus-visible .av { outline: 2px solid var(--accent); outline-offset: 3px; }
 .rail .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 11px; background: var(--c); box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ring, #cfc8bd); }
 .rail .nm { max-width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail .r.ov-open { font-size: 10px; color: var(--muted); padding: 2px 0; } .rail .r.ov-open:hover { color: var(--text); }
+.rail .r.ask .av { position: relative; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px #f59e0b; }
+.rail .r.ask .av::after { content: ""; position: absolute; top: -4px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px #f59e0b; }   /* 等你：名冊也有外圈點（B1 N1、M5） */
 .rail .r.off { opacity: .55; } .rail .r.off .av { filter: grayscale(1) brightness(1.15); }
+.rail .r.ask.off { opacity: 1; } .rail .r.ask.off .av { filter: none; }   /* 沒 session 又在等你：外圈不能被灰階、變淡蓋掉（審查 B3 R1） */
 .minimap { position: absolute; right: 10px; top: 10px; z-index: 4; padding: 5px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: var(--shadow); }
 .minimap canvas { display: block; width: 200px; height: 155px; border-radius: 8px; cursor: pointer; }
 .shelf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .shelf-list li { display: grid; gap: 1px; border-bottom: 1px solid var(--line); padding-bottom: 6px; overflow-wrap: anywhere; }
+.shelf-list .shelf-open { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; } .shelf-list .shelf-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .shelf-list span { font-size: 11.5px; color: var(--muted); } .shelf-list i { font-style: normal; } .shelf-list i.ok { color: var(--ok); font-weight: 700; }
 .person .k, .shelf-list .k { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
 .person .mood ul { margin-top: 6px; }
-.meet-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.meet-lines li { border-left: 3px solid var(--line); padding-left: 8px; overflow-wrap: anywhere; }
-.meet-lines li.open, .meet-lines li.sum { border-left-color: var(--accent); } .meet-lines li.say { border-left-color: #22c55e; } .meet-lines li.ask { border-left-color: #f59e0b; } .meet-lines li.boss { border-left-color: #3a3d44; }
+/* 選窗外景（R4）：工具列「窗外」→ 桌機下拉面板（2×2 縮圖），手機從下面滑上來；選好的記在 localStorage（jo-view） */
+.card-h { position: relative; }
+.vw-p { position: absolute; top: calc(100% - 4px); right: 16px; z-index: 40; width: 452px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 12px; }
+.vw-p[hidden] { display: none; }
+.vw-p h5 { margin: 0 0 2px; font-size: 13.5px; } .vw-p .sub { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.vw-g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vw-c { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 4px; border: 1.5px solid var(--line); border-radius: 12px; padding: 6px; position: relative; }
+.vw-c:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vw-c img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2); }
+.vw-c b { font-size: 13px; padding: 0 2px; } .vw-c .d { font-size: 11.5px; color: var(--muted); padding: 0 2px 2px; }
+.vw-c.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.vw-c.on::after { content: "✓"; position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.vw-c .vw-dft { position: absolute; top: 12px; left: 12px; font-size: 10.5px; font-weight: 700; background: rgba(255,255,255,.92); color: #1f2329; border-radius: 999px; padding: 1px 7px; }
+.vw-f { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); } .vw-f b { color: var(--text); }
+@media (max-width: 600px) {
+  .vw-p { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: 16px 16px 0 0; padding: 14px 14px 22px; z-index: 60; box-shadow: 0 -10px 30px rgba(0,0,0,.18); }
+  .vw-p::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: -4px auto 10px; }
+  .vw-g { gap: 8px; } .vw-c .d { display: none; }
+}
 @media (max-width: 560px) {
+  /* 工具列：手機上一行，放不下的左右滑（不擠成兩三行，老闆 2026-11-10） */
+  .card-h .controls { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .card-h .controls::-webkit-scrollbar { display: none; } .controls .btn { flex: none; }
+  .card-h .controls.more { -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent); mask-image: linear-gradient(90deg, #000 80%, transparent); }   /* 右邊還有按鈕：漸層淡出提示可以往右滑（審查 B1 N2） */
   .rail { left: 6px; top: 6px; padding: 6px 3px; gap: 4px; } .rail .r { width: 34px; font-size: 8.5px; } .rail .av { width: 22px; height: 22px; font-size: 9px; } .rail .nm { max-width: 34px; }
   .minimap { right: 6px; top: 6px; padding: 3px; } .minimap canvas { width: 84px; height: 65px; }
   .tag .st { font-size: 9px; max-width: 110px; padding: 0 5px; }
+  .tag .st.k2 { max-width: 130px; font-size: 10px; line-height: 14px; padding: 1px 6px 1px 5px; }
+  .tag:is(.big, .peek) .pl { max-width: 170px; padding: 4px 9px 5px 7px; }
+  .tag:is(.big, .peek) .hd { font-size: 12px; line-height: 16px; }
+  .tag:is(.big, .peek) .name, .tag:is(.big, .peek) .pl .st.k2 { font-size: 11px; line-height: 15px; max-width: none; }
+  .tag .name { font-size: 11px; line-height: 16px; }
 }
 
 /* ---------- 招人（hire-ui.mjs，R7 畫面稿） ---------- */
@@ -198,15 +374,18 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.primary:disabled { opacity: .55; cursor: default; }
 .s1 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
-.fld { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; }
+.fld { display: grid; gap: 5px; align-content: start; font-size: 12.5px; font-weight: 700; }   /* 同一列另一格比較高（英文代號的說明）時，輸入框不跟著拉高 */
 .fld.wide { grid-column: 1 / -1; }
 .fld input:not([type]), .fld select, .fld textarea { font: inherit; font-weight: 400; font-size: 13.5px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; resize: vertical; }
 .fld input:focus, .fld select:focus, .fld textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .fld small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
 .fld small.ok { color: var(--ok); } .fld small.bad { color: #d9483b; }
-.fld .req { color: #d9483b; font-style: normal; margin-left: 2px; }
+.fld .req, .hm-req .req { color: #d9483b; font-style: normal; margin-left: 2px; }
+.hm-req { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
 .fld.office { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-weight: 600; }
 .fld.office.off { opacity: .55; }
+.hs { border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 12px; padding: 10px 12px; background: color-mix(in srgb, var(--accent) 6%, transparent); }   /* 招人卡 AI 建議（2026-11-15） */
+.hs-row { display: flex; gap: 8px; } .hs-row input { flex: 1; min-width: 0; } .hs-row .btn { flex: none; } .hs-row .btn:disabled { opacity: .55; cursor: progress; }
 .s2 { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
 .pv { position: relative; background: #f1ede6; border-radius: 14px; height: 452px; }
 .pv canvas { width: 340px; height: 452px; display: block; }
@@ -215,13 +394,14 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .grp { margin-bottom: 14px; }
 .grp h4 { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; }
 .grp h4 span { font-weight: 500; font-size: 11.5px; color: var(--muted); }
+/* 招人捏外型的縮圖、色點、確認頁標籤用 lk 開頭：.th 跟思考紀錄撞名、.dot／.tg 會漏到卡住通知（.stk）（office-glitches） */
 .thumbs { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
-.th { padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #f4f1ec; cursor: pointer; aspect-ratio: 1; overflow: hidden; }
-.bodies .th { aspect-ratio: 4 / 5; }
-.th img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.th.sel, .dot.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.lkth { padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #f4f1ec; cursor: pointer; aspect-ratio: 1; overflow: hidden; }
+.bodies .lkth { aspect-ratio: 4 / 5; }
+.lkth img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lkth.sel, .lkdot.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .dots { display: flex; gap: 12px; flex-wrap: wrap; }
-.dot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; background: var(--d); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.lkdot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; background: var(--d); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .s4 { display: grid; grid-template-columns: 220px 1fr; gap: 6px 24px; }
 .s4 .big { width: 220px; height: 260px; background: #f1ede6; border-radius: 14px; grid-row: span 3; }
 .s4 dl { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; margin: 4px 0; font-size: 13.5px; }
@@ -229,8 +409,8 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .s4 dd { margin: 0; }
 .mut { color: var(--muted); font-size: 12.5px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.tg { font-size: 12px; font-weight: 600; background: var(--panel-2); border-radius: 6px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 5px; }
-.tg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.lktg { font-size: 12px; font-weight: 600; background: var(--panel-2); border-radius: 6px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 5px; }
+.lktg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .s4 .note { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--panel-2); font-size: 12.5px; color: var(--muted); }
 .err:not(:empty), .s4 .err, .hire-seat .err { color: #b4291c; }
 .s4 .err, .hire-seat .err { margin: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #f0b8b0; background: #fdf0ee; font-size: 13px; }
@@ -259,11 +439,18 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
 .say { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin-top: 6px; }
 .person .pend { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .pendtag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px dashed #9aa1ae; border-radius: 999px; padding: 1px 8px; }
+.person .pbg h4 { display: flex; align-items: center; gap: 8px; }
+.person .pbg .bgtxt { white-space: pre-line; }
+.person .pbg .bgta { width: 100%; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; background: var(--panel); color: var(--text); }
+.person .pbg .bgnote { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.person .pbg .bgact { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.person .pbg .bgact .err { flex: 1; color: #d64545; font-size: 12px; }
+.person .pbg .bgact .btn { min-height: 36px; }
 .person .pf { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
 .person .pf span { color: var(--muted); font-size: 12px; }
 .linkbtn { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .tag.nosess .name { filter: none; opacity: 1; background: #eceef2; color: #4b5160; border: 1px dashed #9aa1ae; }
-.tag.nosess .name::before { content: "◌ "; }
+.tag.nosess .name::before { content: "◌ "; width: auto; height: auto; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; animation: none; vertical-align: baseline; }
 .tag.nosess .name::after { content: " 待新人訓練"; font-weight: 500; font-size: 10px; }
 .tag.nosess.legacy .name::after { content: " 還沒上班"; }
 .rail .r.off .av { outline: 1.5px dashed #9aa1ae; outline-offset: 1px; }
@@ -276,6 +463,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
   .hire-legend { position: fixed; bottom: auto; top: 12px; }
   .hire-done { position: fixed; top: 50%; }
   .s1, .s2, .s4 { grid-template-columns: 1fr; }
+  .hs-row .btn { min-height: 44px; }
   .pv { height: 300px; } .pv canvas { width: auto; height: 300px; margin: 0 auto; }
   .hm-f .btn { white-space: nowrap; padding: 7px 10px; }
   .thumbs { grid-template-columns: repeat(6, 1fr); }
@@ -293,11 +481,17 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
       <div><h1>Agent Office</h1><div class="sub" id="sub">你的 AI 團隊</div></div>
     </div>
     <span class="live"><i></i>LIVE</span>
+    <div class="mcap" id="mtgCap" hidden><button type="button" class="go" id="mtgCapGo"></button><button type="button" class="cam" id="mtgCapCam"></button>
+      <div class="stk" id="stk" role="alert" hidden><span class="dot"></span><div class="tx"><b id="stkT"></b><span id="stkS"></span></div><span class="more" id="stkMore" hidden></span><button type="button" class="tg" id="stkGo">打開會議</button><button type="button" class="x" id="stkX" aria-label="關掉這則通知">×</button></div></div>
     <div class="kpis">
       <div class="kpi"><div class="k">今日任務</div><div class="v" id="kTasks">0</div></div>
       <div class="kpi"><div class="k">進行中</div><div class="v" id="kActive">0</div></div>
       <div class="kpi"><div class="k">工具呼叫</div><div class="v" id="kTools">0</div></div>
       <div class="kpi"><div class="k">額外 API 費用</div><div class="v">$0</div></div>
+    </div>
+    <div class="music" role="group" aria-label="背景音樂">
+      <button type="button" class="btn" id="mPlay" aria-pressed="false">♪ 音樂：關</button>
+      <input type="range" id="mVol" min="0" max="100" step="5" value="40" aria-label="音量">
     </div>
   </header>
 
@@ -305,6 +499,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
     <button class="tab" role="tab" aria-selected="true" data-v="office">辦公室</button>
     <button class="tab" role="tab" aria-selected="false" data-v="thoughts">思考紀錄</button>
     <button class="tab" role="tab" aria-selected="false" data-v="stats">統計</button>
+    <button class="tab" role="tab" aria-selected="false" data-v="org">組織圖</button>
   </div>
 
   <section class="view-tab on" id="v-office">
@@ -317,12 +512,16 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
             <button class="btn" id="speed">1×</button>
             <button class="btn" id="replay">重播</button>
             <button class="btn" id="titles" aria-pressed="false" title="在名字下方顯示職稱">職稱</button>
+            <button class="btn" id="deptBtn" aria-pressed="true" title="部門、房間、咖啡吧的名牌">地點名牌</button>
+            <button class="btn" id="miniBtn" aria-pressed="true" title="右上角的小地圖">小地圖</button>
             <button class="btn" data-mode="2d" aria-pressed="false">2D</button>
             <button class="btn" data-mode="3d" aria-pressed="true">3D</button>
             <button class="btn" id="cam">重設視角</button>
+            <button class="btn" id="viewBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="viewPanel" title="換窗外景">窗外</button>
             <button class="btn" id="shelfBtn" title="最近 20 件交件（也可以點閱覽角的書櫃）">書架</button>
-            <button class="btn" id="meetBtn" title="最新一場會議（也可以點會議室）">會議</button>
+            <button class="btn" id="meetBtn" title="會議室：發起、看過程、批准（也可以點會議室或大螢幕）">會議</button>
           </div>
+          <div class="vw-p" id="viewPanel" role="dialog" aria-label="選窗外景" hidden></div>
         </div>
         <div class="stage">
           <div id="view"></div>
@@ -331,10 +530,6 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
           <div class="hint">拖曳旋轉 · 滾輪縮放 · 點人物看資訊</div>
           <nav class="rail" id="rail" aria-label="名冊（點頭像看資訊）"></nav>
           <div class="minimap"><canvas id="mm" width="400" height="310" role="img" aria-label="辦公室小地圖：點一下鏡頭跳過去"></canvas></div>
-          <aside class="person" id="meetPanel" hidden aria-label="會議">
-            <div class="ph"><div><b>會議</b><span>只能看；批准在對話裡跟 Atlas 說</span></div><button class="x" id="meetClose" type="button" aria-label="關閉">×</button></div>
-            <div class="pb" id="meetBody"></div>
-          </aside>
           <aside class="person" id="shelf" hidden aria-label="書架">
             <div class="ph"><div><b>書架</b><span>最近 20 件交件</span></div><button class="x" id="shelfClose" type="button" aria-label="關閉">×</button></div>
             <div class="pb" id="shelfBody"></div>
@@ -375,6 +570,13 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; ma
       <div class="stats" id="stats"></div>
     </div>
   </section>
+
+  <section class="view-tab" id="v-org">
+    <div class="card">
+      <div class="card-h"><h2>組織圖</h2><span class="meta">從 team.json 讀；點人看負責什麼</span></div>
+      <div class="org" id="org"></div>
+    </div>
+  </section>
 </div>
 
 <script type="importmap">
@@ -390,21 +592,32 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { planOffice, route, MEET, BOOTHS, EXEC_COLOR } from "/layout.mjs";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { makeKit } from "/views/kit.mjs";
+import { todAt, todOf, TOD_NAME } from "/views/time.mjs";
+import { renderOrg } from "/orgchart.mjs";
+import { planOffice, route, MEET, MEET_SEATS, MEET_STAND, MEET_OUT, EXEC_COLOR, Z_LEAD } from "/layout.mjs";
+import { askTasks, askBy, bubbleOf, labelOf } from "/bubble.mjs";
 import { build as buildAvatar, paint } from "/avatar.mjs";
 import { initHire } from "/hire-ui.mjs";
+import { initMeeting } from "/meeting-ui.mjs";
+import { initR2 } from "/r2-ui.mjs";
 
 const CHARS = "/assets/kenney/characters/character-";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 // 時段光線：白天、黃昏兩種（17 點到隔天 6 點用黃昏）；網址加 ?t=day 或 ?t=dusk 可以指定
-const DUSK = (new URLSearchParams(location.search).get("t") || ((h => h >= 17 || h < 6)(new Date().getHours()) ? "dusk" : "day")) === "dusk";
+// 時段（R1、R4）：照台北每月的日出日落切白天／黃昏／夜晚，20 分鐘過渡（views/time.mjs）。?t=day|dusk|night 固定時段、?now=2026-11-10T17:20 指定時間（e2e、截圖用）
+const QS = new URLSearchParams(location.search), T_FIX = ["day", "dusk", "night"].includes(QS.get("t")) ? QS.get("t") : null;
+const mixNow = () => T_FIX ? { from: T_FIX, to: T_FIX, t: 1 } : todAt(QS.get("now") ? new Date(QS.get("now")) : new Date());
+let MIX = mixNow();
+const common = makeKit(THREE, mergeGeometries);   // 室內跟著時段換的材質（窗玻璃、桌島吊燈）；窗外的主題各有自己的 kit
 const AGENTS = {
-  atlas:    { name: "Atlas",    role: "總經理",     title: "General Manager", does: "接你的需求、寫派工單、派給部門、驗收後回報你", m: "A", color: "#4f5dff", home: [0, 0, 0], model: "male-d", head: "male-b", zone: "lead" },   // 西裝身體配 male-b 的頭；坐在中央主管亭東側
-  owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [0, 0, 0],  model: "male-d", boss: true, zone: "lead" },   // 主管亭西側
+  atlas:    { name: "Atlas",    role: "總經理",     title: "General Manager", does: "接你的需求、寫派工單、派給部門、驗收後回報你", m: "A", color: "#4f5dff", home: [0, 0, 0], model: "male-d", head: "male-b", zone: "exec-atlas" },   // 西裝身體配 male-b 的頭；坐北牆第 4 間辦公室（緊鄰會議室）
+  owner:      { name: "You",        role: "CEO",        title: "CEO", m: "O", color: "#3a3d44", home: [0, 0, 0],  model: "male-d", boss: true, zone: "exec-owner" },   // 北牆第 3 間辦公室
 };
 // 部門同事：Atlas 建部門時寫進 <專案根目錄>/team.json。版面（layout.mjs）依 team.json 的順序排：同部門同一間、同一排，"office": true 的人進主管室
-let cardId = null, cardCtx;   // cardCtx：資訊卡那個部門的 context K（undefined = 還沒讀到）   // 資訊卡正在看誰（status() 會用到，所以宣告在最前面）
+let cardId = null, cardCtx, cardBg, bgEdit = false;   /* cardBg：資訊卡那個人的背景（undefined = 還沒讀到）；bgEdit：正在編輯背景 */   // cardCtx：資訊卡那個部門的 context K（undefined = 還沒讀到）   // 資訊卡正在看誰（status() 會用到，所以宣告在最前面）
 const DEMO_TEAM = [
   { name: "開發部", people: [{ id: "dev", name: "Ben", title: "Software Engineer", does: "寫程式、修 bug、寫測試" }, { id: "qa", name: "Kim", title: "QA Engineer", does: "測試、交件前檢查" }] },
   { name: "產品部", people: [{ id: "product", name: "Amy", title: "Product Manager", does: "需求、規格、排優先順序" }] },
@@ -419,7 +632,6 @@ const TEAM = teamOf(TEAM_JSON);
 // 總經理的名字：使用者在 workspace/IDENTITY.md 自己取（server 從那裡讀），預設 Atlas。程式裡的 id 一律是 "atlas"，畫面上的字都用 GM
 const GM = String(TEAM_JSON?.gm?.name || "Atlas").replace(/[<>&"`$\\]/g, "").slice(0, 24) || "Atlas";
 AGENTS.atlas.name = GM; AGENTS.atlas.m = [...GM][0].toUpperCase();
-document.querySelector("#meetPanel .ph span").textContent = `只能看；批准在對話裡跟 ${GM} 說`;
 // 熱更新：Atlas 建好或刪掉部門後（team.json 改了），3 秒內重新載入頁面，不用手動重新整理
 // 招人、選座位、換座位的畫面開著時不重新載入（B6 R1）：只記下來、通知畫面更新空位，關掉畫面時才重新載入
 let teamDirty = false;
@@ -436,7 +648,6 @@ for (const [id, p] of Object.entries(PLAN.people)) {
   AGENTS[id] = { name: plain(p.name), role: p.dept, title: plain(p.title), does: plain(p.does), m: plain(p.name).slice(0, 2), color: p.color, home: [...p.home], model: look, type: id, zone: p.room, office: !!p.office, lift: p.lift || 0 , look: p.look || null, head: p.look && p.look.head !== p.look.body ? p.look.head : undefined, seat: p.seat, hiredAt: Date.parse(p.hired_at) || 0 };
 }
 AGENTS.owner.home = [...PLAN.lead.owner]; AGENTS.atlas.home = [...PLAN.lead.atlas];
-AGENTS.owner.lift = 1.2; AGENTS.atlas.lift = 0.7;   // 前排兩人的名牌抬高，避開第一列桌島北側的人（R6-r1）；西邊的老闆再高 0.5，兩個名牌才錯開
 const FLOOR = PLAN.floor;
 const officeIds = Object.keys(AGENTS).filter(id => AGENTS[id].office);
 let INFO = { people: {}, shelf: [] };   // /api/office 的資料（泡泡、書架、工作狀態）；?demo 用示範資料
@@ -459,7 +670,7 @@ labelRenderer.domElement.className = "labels";
 view.appendChild(labelRenderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(DUSK ? "#2b2a33" : "#f1e6d6");
+scene.background = new THREE.Color("#f1e6d6");   // 主題載入前的底色；之後換成主題的天空
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.4;
@@ -467,7 +678,10 @@ scene.environmentIntensity = 0.4;
 // 等角視角（正交鏡頭）：從右前方斜上看，看得到後牆和左牆
 let VIEW_H = 27;   // 畫面高度（公尺）：resize() 依樓層大小和長寬比調整（樓層會跟著人數變深）
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-const TARGET0 = new THREE.Vector3(0, 0, (PLAN.floor.z0 + PLAN.floor.z1) / 2 - 0.4);   // 鏡頭對準樓層中間（R6-r1：樓層跟著人數縮放）
+// 鏡頭對準樓層中間（R6-r1：樓層跟著人數縮放）。R3 A：西翼加寬後中心往西 3m；手機（≤ 560px）再往西 1.5m，加上 resize() 的手機邊界，西翼最南的 O-6 門牌才不會被畫面左邊切掉
+// office-capacity：東翼再加寬 6m，手機上沿畫面水平方向（x−、z＋）再挪 3.1m，名冊右邊才放得下兩翼的門牌
+const MOBILE = innerWidth <= 560;
+const TARGET0 = new THREE.Vector3((PLAN.floor.x0 + PLAN.floor.x1) / 2 - (MOBILE ? 4.6 : 0), 0, (PLAN.floor.z0 + PLAN.floor.z1) / 2 - 0.4 + (MOBILE ? 3.1 : 0));
 const CAM0 = TARGET0.clone().add(new THREE.Vector3(30, 30, 30));   // 等角：從右前方斜上看
 camera.position.copy(CAM0);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -504,7 +718,7 @@ let declutterN = 0;
 function label2d(html, cls, x, y, z, parent = scene) {
   const el = document.createElement("div"); el.className = cls; el.innerHTML = html;
   const o = new CSS2DObject(el); o.position.set(x, y, z); parent.add(o);
-  if (/\broom-tag\b/.test(cls)) ROOM_TAGS.push({ o, el, wrap: el });
+  if (/\broom-tag\b/.test(cls)) ROOM_TAGS.push({ o, el, wrap: el, island: /\bisland\b/.test(cls) });
   return o;
 }
 
@@ -533,7 +747,7 @@ const M = {
 
 // ---------- P 中央大廳：暖木地板、石材大廳、腰高矮牆的部門區、透明玻璃主管室、窗外城市 ----------
 // 素材：Kenney Furniture Kit（CC0）＋ three.js 基本形狀＋canvas 畫的貼圖，沒有其他外部素材
-const K = { floor: "#c98f5c", floor2: "#b97f4f", hall: DUSK ? "#cdbda6" : "#eadcc5", wall: "#f3e6d3", trim: "#7a4e30", low: "#e6d3b8", desk: "#d6aa7c", chair: "#6b4a33" };
+const K = { floor: "#c98f5c", floor2: "#b97f4f", hall: "#eadcc5", wall: "#f3e6d3", trim: "#7a4e30", low: "#e6d3b8", desk: "#d6aa7c", chair: "#6b4a33" };
 const mcache = {};
 const mat = (c, r = 0.85, m = 0, extra = {}) => mcache[c + "|" + r + "|" + m + JSON.stringify(extra)] ??= std(c, r, m, extra);
 const GLASS = new THREE.MeshStandardMaterial({ color: 0xdbe9ef, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
@@ -590,30 +804,21 @@ function seat(x, z, color, dual = false, tint = K.desk) { kenney("desk", x, z + 
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set((FLOOR.x1 - FLOOR.x0) / 2.4, (FLOOR.z1 - FLOOR.z0) / 2.4); t.anisotropy = 8;
   slab(FLOOR.x0 - 0.2, FLOOR.z0 - 0.2, FLOOR.x1 + 0.2, FLOOR.z1 + 0.2, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 }), 0, 0.3);
 }
-function skylineTex() {   // 窗玻璃：天空漸層＋遠方建築剪影；黃昏換暖色、遠方的窗會亮
-  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const x = cv.getContext("2d");
-  const g = x.createLinearGradient(0, 0, 0, 256); if (DUSK) { g.addColorStop(0, "#5b4a7a"); g.addColorStop(0.6, "#f29a63"); g.addColorStop(1, "#ffd7a0"); } else { g.addColorStop(0, "#9cc6e6"); g.addColorStop(1, "#e8f1f6"); }
-  x.fillStyle = g; x.fillRect(0, 0, 512, 256); let s = 11; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  for (const [base, col] of [[150, DUSK ? "#7a5f78" : "#a9bccb"], [190, DUSK ? "#4a3b52" : "#7f95a8"]]) for (let u = 0; u < 512;) { const w = 18 + r() * 40, h = 40 + r() * 110; x.fillStyle = col; x.fillRect(u, base - h + 60, w, 256); if (DUSK) { x.fillStyle = "#ffd98a"; for (let wy = base - h + 70; wy < 250; wy += 9) for (let wx = u + 3; wx < u + w - 4; wx += 7) if (r() > 0.55) x.fillRect(wx, wy, 3, 4); } u += w + 2; }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
+// 外牆（北、西兩面）開真的窗洞（R1）：窗台 0～0.55m、窗楣 2.8～3.4m 是牆，中間 2.25m 是幾乎透明的玻璃；每 3m 一根柱子、中間一根細框。
+// 窗外是什麼由主題決定（/views/*.mjs，工具列「窗外」選）；以前玻璃上的 2D 天際線拿掉了，不然會跟 3D 城市疊成兩座
 {
-  const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = FLOOR, sky = skylineTex();
-  const WIN = new THREE.MeshStandardMaterial({ map: sky, emissive: 0xffffff, emissiveMap: sky, emissiveIntensity: DUSK ? 0.85 : 0.45, roughness: 0.3 });
-  box(X1 - X0, 3.4, 0.3, mat(K.wall, 0.95), 0, 1.7, Z0); box(0.3, 3.4, Z1 - Z0, mat(K.wall, 0.95), X0, 1.7, 0);
-  for (let u = X0 + 0.6; u < X1 - 1; u += 3) box(2.5, 2.2, 0.05, WIN, u + 1.25, 1.65, Z0 + 0.17);
-  for (let u = Z0 + 0.6; u < Z1 - 1; u += 3) box(0.05, 2.2, 2.5, WIN, X0 + 0.17, 1.65, u + 1.25);
-  for (let u = X0; u <= X1; u += 3) box(0.3, 3.4, 0.3, mat(K.trim, 0.6), u, 1.7, Z0);
-  for (let u = Z0; u <= Z1; u += 3) box(0.3, 3.4, 0.3, mat(K.trim, 0.6), X0, 1.7, u);
-  // 遠景：牆外三排大樓（方塊＋窗格貼圖，越遠越高；黃昏只有窗格會亮）。材質只做幾種共用，不每棟各一份
-  const winTex = glow => { const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x = cv.getContext("2d"); x.fillStyle = glow ? "#000" : "#fff"; x.fillRect(0, 0, 64, 64); x.fillStyle = DUSK ? "#ffd27a" : "#8fa9bd"; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) x.fillRect(4 + i * 16, 4 + j * 16, 9, 10); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 6); return t; };
-  const wt = winTex(false), we = winTex(true), cols = DUSK ? ["#5c5560", "#6d6070", "#4f4a58", "#7a6a6a"] : ["#e9e2d6", "#d7dde3", "#cfc6b8", "#bfcad3"];
-  const bm = cols.map(c => new THREE.MeshStandardMaterial({ color: c, map: wt, roughness: 0.8, ...(DUSK ? { emissive: 0xffc070, emissiveMap: we, emissiveIntensity: 0.9 } : {}) }));
-  slab(X0 - 70, Z0 - 70, X1 + 20, Z1 + 20, DUSK ? "#6d6466" : "#d8d2c6", -0.32, 0.05);
-  let s = 5; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  const bld = (x, z, w, d, h) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bm[Math.floor(r() * bm.length)]); o.position.set(x, h / 2 - 0.3, z); o.receiveShadow = true; scene.add(o); };
-  for (let row = 0; row < 3; row++) for (let x = X0 - 40; x < X1 + 30;) { const w = 5 + r() * 7; bld(x + w / 2, Z0 - 8 - row * 11 - r() * 3, w, 6 + r() * 3, 5 + row * 5 + r() * 8); x += w + 2.5 + r() * 2; }
-  for (let row = 0; row < 3; row++) for (let z = Z0 - 6; z < Z1 + 30;) { const d = 5 + r() * 7; bld(X0 - 8 - row * 11 - r() * 3, z + d / 2, 6 + r() * 3, d, 5 + row * 5 + r() * 8); z += d + 2.5 + r() * 2; }
+  const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = FLOOR, WALL = mat(K.wall, 0.95), TRIM = mat(K.trim, 0.6), SILL = mat("#fbf7f0", 0.6);
+  const GL = common.std({ color: ["#dceaf2", "#ffd9bf", "#33405c"], roughness: 0.05, transparent: true, opacity: [0.14, 0.16, 0.22], depthWrite: false });
+  for (const [len, cx, cz, alongX] of [[X1 - X0, (X0 + X1) / 2, Z0, true], [Z1 - Z0, X0, (Z0 + Z1) / 2, false]]) {
+    const B = (h, y, m, t) => box(alongX ? len : t, h, alongX ? t : len, m, cx, y, cz);
+    B(0.55, 0.275, WALL, 0.3); B(0.6, 3.1, WALL, 0.3); B(0.05, 0.575, SILL, 0.34);   // 窗台、窗楣、白色窗台板
+    const g = B(2.25, 1.675, GL, 0.03); g.castShadow = g.receiveShadow = false;
+  }
+  // 柱子比牆（0.3 厚、3.4 高；窗台板 0.34）厚一點、高一點：正面、頂面不跟窗台、窗楣共面，轉鏡頭才不會閃（office-glitches）。西北角那根只畫一次
+  for (let u = X0; u <= X1 + 1e-6; u += 3) box(u === X0 ? 0.36 : 0.3, 3.42, 0.36, TRIM, u, 1.71, Z0);
+  for (let u = Z0 + 3; u <= Z1 + 1e-6; u += 3) box(0.36, 3.42, 0.3, TRIM, X0, 1.71, u);
+  for (let u = X0 + 1.5; u < X1; u += 3) box(0.05, 2.25, 0.06, TRIM, u, 1.675, Z0);
+  for (let u = Z0 + 1.5; u < Z1; u += 3) box(0.06, 2.25, 0.05, TRIM, X0, 1.675, u);
 }
 const SHELF_HIT = [], MEET_HIT = [];   // 閱覽角書櫃、會議室的點擊範圍
 
@@ -714,28 +919,24 @@ for (const s of PLAN.islands) {   // 長條併桌：白色桌面、黑色金屬�
   for (let k = 0; k <= s.side; k += 2) { const x = cx - len / 2 + Math.min(k * 1.8, len) + (k === 0 ? 0.06 : k * 1.8 >= len ? -0.06 : 0); box(0.05, 0.72, D - 0.12, mat(METAL, 0.4, 0.5), x, 0.36, cz); }
   box(len - 0.1, 0.34, 0.04, mat("#aeb4ba", 0.95), cx, 0.93, cz); box(len - 0.1, 0.03, 0.06, mat("#8a9097"), cx, 1.11, cz);
   box(len - 0.4, 0.05, 0.14, mat("#202327"), cx, 2.75, cz); for (const dx of [-1, 1]) cyl(0.006, 0.006, 0.4, mat("#333"), cx + dx * (len / 2 - 0.4), 2.98, cz, 4);
-  const lit = new THREE.Mesh(new THREE.BoxGeometry(len - 0.5, 0.01, 0.1), new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffe6b0, emissiveIntensity: DUSK ? 2 : 0.6 })); lit.position.set(cx, 2.72, cz); scene.add(lit);
+  const lit = new THREE.Mesh(new THREE.BoxGeometry(len - 0.5, 0.01, 0.1), common.std({ color: 0xfff6e0, emissive: 0xffe6b0, emissiveIntensity: [0.6, 1.6, 2.4] })); lit.position.set(cx, 2.72, cz); scene.add(lit);
   glowZone(s.id, s.depts[0]?.color || "#9a8f84", cx - len / 2 - 0.4, cx + len / 2 + 0.4, cz - 2.2, cz + 2.2);
   for (const q of s.seats) benchSeat(q.at, q.person, q.person ? AGENTS[q.person]?.color : null);
   const names = s.depts.map(d => d.name), sign = names.length ? (names.length > 3 ? names.slice(0, 3).join("・") + ` 等 ${names.length} 部門` : names.join("・")) : "空桌島";
-  ISLAND_TAGS.push(label2d(`桌島 ${s.letter}｜${sign}`, "room-tag", cx, 0.05, cz + 2.5));
+  ISLAND_TAGS.push(label2d(`桌島 ${s.letter}｜${sign}`, "room-tag island", cx, 0.05, cz + 2.5));
 }
-// 前排：老闆和總經理共用一張 2 人白桌，兩側是白板牆、影印機、咖啡吧
+// 前排：白板牆、影印機、咖啡吧（T1 起老闆、總經理坐北牆辦公室；這幾樣家具的位置不變，z 固定用 Z_LEAD）
 {
-  const z = PLAN.lead.owner[1];
-  box(3.2, 0.04, 0.8, mat(DESK_TOP, 0.5), 0, 0.74, z + 0.6); for (const dx of [-1.55, 1.55]) box(0.05, 0.72, 0.7, mat(METAL, 0.4, 0.5), dx, 0.36, z + 0.6);
-  for (const k of ["owner", "atlas"]) { const [x] = PLAN.lead[k]; kenney("chairModernCushion", x, z - 0.05, { h: 1.0, tint: "#7a4e30" }); kenney("computerScreen", x, z + 0.75, { h: 0.42, y: 0.75, rot: Math.PI }); kenney("computerKeyboard", x, z + 0.5, { h: 0.03, y: 0.75, rot: Math.PI }); kenney("lampSquareTable", x + (k === "owner" ? -0.6 : 0.6), z + 0.8, { h: 0.4, y: 0.75 }); }
-  kenney("plantSmall3", 0, z + 0.75, { h: 0.3, y: 0.75 });
-  glowZone("lead", AGENTS.atlas.color, -2.2, 2.2, z - 1.2, z + 1.6);
+  const z = Z_LEAD;
   const white = (x) => { decal((c, W, H) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, W, H); frame(c, W, H, "#9aa0a6", 10); for (let i = 0; i < 9; i++) sticky(c, 24 + (i % 3) * (W - 40) / 3, 24 + Math.floor(i / 3) * 70, 56, ["#f7d36b", "#9fd3c7", "#f4a3a8"][i % 3]); }, 2.2, 1.1, x, 1.3, z - 0.2);
     for (const dx of [-1.05, 1.05]) box(0.04, 1.3, 0.04, M.deskLeg, x + dx, 0.65, z - 0.23); };
   white(-10.4); white(-8.0);
   box(0.75, 0.9, 0.62, mat("#eeece8"), 5.0, 0.45, z - 0.6); box(0.75, 0.16, 0.62, mat("#3a3d44"), 5.0, 0.98, z - 0.6);   // 影印機
   kenney("kitchenBar", 7.6, z - 0.2, { h: 1.0 }); kenney("kitchenCoffeeMachine", 7.3, z - 0.2, { h: 0.35, y: 1.0 }); label2d("咖啡吧", "room-tag", 7.6, 0.05, z + 0.9);
 }
-// Atlas 桌上的「Desktop」小螢幕：收到訊息時會亮
+// 總經理桌上的「Desktop」小螢幕：收到訊息時會亮（放在辦公桌東側）
 const hubMat = std(0x5865f2, 0.3, 0.1, { emissive: 0x5865f2, emissiveIntensity: 0.35 });
-box(0.5, 0.3, 0.04, hubMat, 1.4, 0.95, PLAN.lead.atlas[1] + 0.95);
+box(0.5, 0.3, 0.04, hubMat, PLAN.lead.atlas[0] + 0.85, 0.95, PLAN.lead.atlas[1] + 0.95);   // 放在雙螢幕東邊，不跟右側螢幕重疊（B3 G3）
 // 桌島兩側的空地：站立討論桌、懶骨頭角、植栽群；兩座之間一盆大植栽
 const standTable = (x, z) => { box(2.4, 0.05, 0.9, mat(DESK_TOP, 0.5), x, 1.05, z); for (const dx of [-1.1, 1.1]) box(0.06, 1.03, 0.8, mat(METAL, 0.4, 0.5), x + dx, 0.52, z);
   kenney("laptop", x - 0.5, z, { h: 0.2, y: 1.07, rot: Math.PI }); kenney("laptop", x + 0.6, z, { h: 0.2, y: 1.07 }); for (const dx of [-0.8, 0, 0.8]) kenney("stoolBar", x + dx, z + 0.85, { h: 0.78, tint: CHAIR_WARM }); };
@@ -754,24 +955,16 @@ for (const f of PLAN.fills) {
   kenney("bookcaseOpen", -0.6, zb - 0.5, { h: 1.7 }); kenney("bookcaseOpen", 1.0, zb - 0.5, { h: 1.7 }); bigPlant(2.2, zb - 0.5, 1.2);
   bean2(4.0, zb - 0.2); plantGroup(8.0, zb);
 }
-// 電話亭 ×2：深灰盒子＋前面一片玻璃
-for (const [x, z] of BOOTHS) {
-  box(1.2, 2.3, 0.08, mat("#3d434a"), x, 1.15, z - 0.55); box(0.08, 2.3, 1.2, mat("#3d434a"), x - 0.6, 1.15, z); box(0.08, 2.3, 1.2, mat("#3d434a"), x + 0.6, 1.15, z); box(1.28, 0.08, 1.28, mat("#3d434a"), x, 2.3, z);
-  box(1.1, 2.1, 0.03, GLASS, x, 1.1, z + 0.6).castShadow = false; box(0.5, 0.04, 0.35, mat(DESK_TOP), x, 1.05, z - 0.3); kenney("stoolBar", x, z + 0.1, { h: 0.72, tint: "#e8833a" });
-}
-label2d("電話亭 ×2", "room-tag", 11.9, 0.05, BOOTHS[0][1] + 1.2);
-// 北牆的房間：玻璃辦公室（有人用：桌子、白板、圓桌；沒人用：專注室／電話間）、會議室
+// 北牆的房間：玻璃辦公室（有人用：桌子、白板、圓桌；第 3、4 間是老闆、總經理；沒人用：空辦公室，不放家具）、會議室
 for (const r of PLAN.rooms) {
   const cx = r.cx, cz = (r.z0 + r.z1) / 2;
   if (r.kind === "exec") {
     glowZone(r.id, EXEC_COLOR, r.x0 + 0.2, r.x1 - 0.2, r.z0 + 0.2, r.z1 - 0.2);
-    label2d(`${AGENTS[Object.keys(PLAN.people).find(id => PLAN.people[id].room === r.id)]?.name || ""}・${r.title}`, "room-tag", cx, 0.05, r.z1 - 0.7);
+    label2d(r.lead === "owner" ? "老闆" : r.lead === "atlas" ? `${GM}・總經理` : `${AGENTS[Object.keys(PLAN.people).find(id => PLAN.people[id].room === r.id)]?.name || ""}・${r.title}`, "room-tag", cx, 0.05, r.z1 - 0.7);
     const [sx, sz] = r.seats[0];
-    seat(sx, sz, EXEC_COLOR, true, "#6b4a33"); board(cx - 0.6, 1.7, r.z0 + 0.2, 2.6, 1.3, 0, "diagram"); roundT(cx - 0.6, r.z1 - 2.0, 3); bigPlant(r.x1 - 0.5, r.z0 + 0.6, 0.9);
+    seat(sx, sz, EXEC_COLOR, true, "#6b4a33"); board(cx - 0.6, 1.7, r.z0 + 0.2, 2.6, 1.3, 0, "diagram"); if (r.side !== "E") roundT(cx - 0.6, r.z1 - 2.0, 3); bigPlant(r.x1 - 0.5, r.z0 + 0.6, 0.9);   // 東翼只有 4m 深：放不下圓桌
   } else if (r.kind === "spare") {
-    label2d(`${r.title}（空）`, "room-tag", cx, 0.05, r.z1 - 0.7);
-    if (r.title === "專注室") { kenney("loungeChairRelax", cx, cz, { h: 0.85, rot: Math.PI, tint: CHAIR_WARM }); kenney("lampRoundFloor", cx + 1.2, cz - 1.4, { h: 1.6 }); bigPlant(cx - 1.6, cz - 1.8, 1); }
-    else { box(0.8, 0.04, 0.6, mat(DESK_TOP), cx, 1.05, cz - 1.6); kenney("stoolBar", cx, cz - 0.8, { h: 0.75, tint: CHAIR_WARM }); board(cx, 1.5, r.z0 + 0.25, 2.2, 1.6, 0, "screen"); }
+    label2d(`${r.title} ${r.code}`, "room-tag", cx, 0.05, r.z1 - 0.7);
   } else if (r.kind === "meet") {   // 8 人會議室：木圓桌、椅子、後牆大螢幕（大螢幕的內容在「會議」那一段畫）；兩個位子留給站著開會的人
     glowZone("meet", "#2f80ed", r.x0 + 0.2, r.x1 - 0.2, r.z0 + 0.2, r.z1 - 0.2);
     label2d(r.title + "↓ 入口", "room-tag", r.door.x + 1.2, 0.05, r.z1 + 0.7);
@@ -837,7 +1030,8 @@ function makeAgent(id, gltf, headGltf) {
   const arc = new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0, depthWrite: false }));
   arc.rotation.x = -Math.PI / 2; arc.position.y = 0.025; root.add(arc);
   const tagEl = document.createElement("div"); tagEl.className = "tag"; tagEl.dataset.id = id; tagEl.style.setProperty("--c", a.color);
-  tagEl.innerHTML = `${id === "atlas" ? '<div class="wait" hidden></div>' : ""}<div class="bubble"></div>${a.type ? '<div class="st" hidden></div>' : ""}<div class="name">${a.name}<span class="title">${a.title}</span></div>`;
+  // office-polish（plan-T1 rev1 §2）：.pl＝名牌本體。安靜時只有 .name（名字＋狀態燈）；有事（.big）或滑過（.peek）變成白色泡泡：.hd 職稱＋燈＋圖示，第二行名字・狀態（.st／.mt）
+  tagEl.innerHTML = `${id === "atlas" ? '<div class="wait" hidden></div>' : ""}<div class="bubble"></div><div class="pl"><div class="hd"><b class="ttl">${a.title || (a.boss ? "老闆" : "")}</b><span class="ic"></span></div>${a.type ? '<div class="mt" hidden></div><div class="st" hidden></div>' : ""}<button type="button" class="name">${a.name}<span class="title">${a.title}</span></button></div>`;
   const tag = new CSS2DObject(tagEl); tag.center.set(0.5, 1); tag.position.y = CHAR_H + 0.3 + (a.lift || 0); root.add(tag);
   root.position.set(a.home[0], 0, a.home[1]);
   root.userData.officeId = id;   // 點人物時從被點到的網格往上找到是誰
@@ -850,9 +1044,10 @@ function makeAgent(id, gltf, headGltf) {
     actions[k] = mixer.clipAction(clip);
     if (["talk", "wave", "thumbs", "yes"].includes(k) && k !== "talk") { actions[k].setLoop(THREE.LoopOnce); actions[k].clampWhenFinished = true; }
   }
-  const s = { id, root, obj, ring, arc, tag, tagEl, nameEl: tagEl.querySelector(".name"), st: tagEl.querySelector(".st"), mixer, actions, cur: null, bubble: tagEl.querySelector(".bubble"), s: "idle", task: "—", moving: false, target: null, emoting: false };
+  const s = { id, root, obj, ring, arc, tag, tagEl, nameEl: tagEl.querySelector(".name"), pl: tagEl.querySelector(".pl"), ic: tagEl.querySelector(".ic"), st: tagEl.querySelector(".st"), mixer, actions, cur: null, bubble: tagEl.querySelector(".bubble"), s: "idle", task: "—", moving: false, target: null, emoting: false };
   mixer.addEventListener("finished", () => { if (s.emoting) { s.emoting = false; play(s, s.moving ? "walk" : "idle"); } });
   state[id] = s;
+  if (id === "atlas") setWait(WAIT_V);   // 人物載入前就收到的 wait（SSE 的 replay 比人物早）：現在補上
   play(s, "idle", 0);
   if (mode2d) flatten(root, true);
 }
@@ -860,10 +1055,11 @@ function makeAgent(id, gltf, headGltf) {
 // 沒在走路、沒在做手勢時，依位置與狀態決定姿勢
 const atSpot = (s, x, z) => !s.target ? (s.root.position.x === x && s.root.position.z === z) : (s.target.x === x && s.target.z === z);
 const REST = {
-  atlas: s => atSpot(s, ...AGENTS.atlas.home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit")
-             : atSpot(s, SPOT.inbox[0], SPOT.inbox[1]) && s.s !== "idle" ? "talk"
+  atlas: s => meetingHome.atlas && atSpot(s, ...SPOT.meetHost) ? (["working", "thinking"].includes(s.s) ? "talk" : "idle")   // 主持：站在大螢幕旁
+             : atSpot(s, ...AGENTS.atlas.home) ? (["working", "thinking"].includes(s.s) ? "typing" : "sit")
              : atSpot(s, SPOT.pingpong[0], SPOT.pingpong[1]) ? "swing" : "idle",
-  owner: s => atSpot(s, SPOT.pingpong2[0], SPOT.pingpong2[1]) ? (Date.now() < (s.talkUntil || 0) ? "talk" : "swing")
+  owner: s => meetingHome.owner && atSpot(s, ...SPOT.meetHost) ? (Date.now() < (s.talkUntil || 0) ? "talk" : "idle")
+           : atSpot(s, SPOT.pingpong2[0], SPOT.pingpong2[1]) ? (Date.now() < (s.talkUntil || 0) ? "talk" : "swing")
            : Date.now() < (s.talkUntil || 0) ? "sit_talk" : (Math.floor(Date.now() / 15000) % 2 ? "typing" : "sit"),
 };
 
@@ -945,7 +1141,7 @@ function resize() {
   renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
   const a = w / h;
   const span = (FLOOR.x1 - FLOOR.x0) + (FLOOR.z1 - FLOOR.z0);   // 等角投影下，整層樓的寬度約 span / √2、高度約 span / √6＋牆高
-  VIEW_H = Math.max(0.478 * span, 0.75 * span / a);   // 0.478：原型的 zoom = 0.88×59／span；窄螢幕時改以寬度為準
+  VIEW_H = Math.max(0.44 * span, (MOBILE ? 0.95 : 0.8) * span / a);   // 手機 0.95：office-capacity 兩翼都要在名冊右邊；0.44（原本 0.478）：東翼加寬後每公尺的像素維持原樣，Atlas 的大泡泡才不會蓋到隔壁老闆的名牌   // 0.478：原型的 zoom = 0.88×59／span；窄螢幕時改以寬度為準（0.8：R3 A 樓層變寬，留邊給兩側的門牌，原本 0.75）
   Object.assign(camera, { left: -VIEW_H * a / 2, right: VIEW_H * a / 2, top: VIEW_H / 2, bottom: -VIEW_H / 2 });
   camera.updateProjectionMatrix();
 }
@@ -960,7 +1156,7 @@ function tick() {
     s.mixer.update(dt);
     if (!s.moving && !s.emoting) { const want = (REST[s.id] ?? deskRest)(s); if (s.cur !== want) play(s, want); }
     s.obj.position.y += ((SITTING.has(s.cur) ? SEAT_Y : 0) - s.obj.position.y) * Math.min(1, dt * 8);
-    if (s.moving && s.target) {   // 照 route() 的中途點走（門口、桌子後面、繞過主管亭）
+    if (s.moving && s.target) {   // 照 route() 的中途點走（門口、桌子後面、繞過桌島）
       const wp = s.wp && s.wp[0], tx = wp ? wp[0] : s.target.x, tz = wp ? wp[1] : s.target.z;
       const p = s.root.position, dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz), step = 2.2 * dt;
       if (dist <= step) { p.x = tx; p.z = tz; if (wp) s.wp.shift(); else { s.moving = false; play(s, "idle"); } }
@@ -982,6 +1178,7 @@ function tick() {
     if (f.t > 1) f.tube.material.opacity = Math.max(0, 0.55 - (f.t - 1) * 1.2);
     if (f.t > 1.5) { scene.remove(f.tube, f.orb); flights.splice(i, 1); }
   }
+  stepCam();
   controls.update();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
@@ -998,13 +1195,19 @@ let hubPing = 0;
 /* ---------- 介面 ---------- */
 const now = () => new Date().toLocaleTimeString("zh-TW", { hour12: false });
 function status(id, s, task) { state[id].s = s; if (task !== undefined) state[id].task = task; renderTeam(); renderRail(); if (state[id].st) renderOffice(); else if (id === cardId) renderCard(); }
-function say(id, text, tool) {
-  const b = state[id].bubble;
-  b.innerHTML = (tool ? `<span class="tool">${tool}</span>` : "") + text;
-  b.classList.add("show");
+function say(id, text, tool) {   // text、tool 由呼叫的地方跳脫（跟以前一樣）
+  const s = state[id];
+  if (s.st && !s.st.hidden && s.tagEl.classList.contains("big")) {   // ★2 A：有任務卡的人不出泡泡，寫在卡片第二行；8 秒沒有新的就收回一行
+    s.tl = { text, tool, until: Date.now() + 8000 / speed }; paintSt(id);
+    clearTimeout(s.tlT); s.tlT = setTimeout(() => paintSt(id), 8000 / speed + 50);
+  } else {
+    const b = s.bubble;
+    b.innerHTML = (tool ? `<span class="tool">${tool}</span>` : "") + text;
+    b.classList.add("show"); tagSize.delete(b);
+  }
   stats.thoughts.unshift({ id, text, tool, t: now() }); renderThoughts();
 }
-const hush = id => state[id].bubble.classList.remove("show");
+const hush = id => { const s = state[id]; s.bubble.classList.remove("show"); if (s.tl) { s.tl = null; paintSt(id); } };
 const room = (name, on) => { const z = zones[name] ? name : AGENTS[name]?.zone; if (zones[z]) zones[z].target = on ? 0.32 : 0; };   // 可以給區域名或人（人 → 他的房間）
 function toast(t, s) {
   const el = document.getElementById("toast");
@@ -1065,6 +1268,7 @@ async function sleep(ms, id) {
 }
 function moveTo(id, where) {
   const s = state[id];
+  if (where === "home" && meetingHome[id]) where = meetingHome[id];   // 開會（召集中、進行中）時，「回座位」就是回會議室裡自己的位置
   const [x, z, ry] = where === "home" ? [...AGENTS[id].home, 0] : SPOT[where];
   if (s.target && s.target.x === x && s.target.z === z) return;
   s.target = { x, z, ry }; s.moving = true; s.emoting = false; play(s, "walk");
@@ -1197,6 +1401,53 @@ document.getElementById("replay").onclick = () => { paused = false; document.get
 // 2D：等角的平面插畫風（米白牆、棋盤地板、色塊平塗、無陰影、不能旋轉）；3D：深色木地板、有光影、可旋轉
 let mode2d = false;
 const STAGE3D = scene.background.clone(), STAGE2D = new THREE.Color(0xf4efe6);
+// ---------- 時段的光（R1 定稿值）：hemi、太陽（黃昏低角度、夜晚是月光）、環境光、曝光；過渡中兩邊內插 ----------
+const LIGHT = { sky: [0xfff6ea, 0xffd8b4, 0xffdcb0], gnd: [0xc9b9a6, 0x8a6a58, 0x4a3c34], hi: [0.9, 0.6, 0.55], sun: [0xfff1dc, 0xff9452, 0x9fb4ff], si: [2.4, 2.0, 0.45],
+  at: [[-14, 26, 12], [-26, 9, 7], [-10, 30, -16]], env: [0.45, 0.3, 0.22], exp: [1, 1, 1.05] };
+function lightTOD() {
+  if (mode2d) return;
+  const I = { day: 0, dusk: 1, night: 2 }, a = I[MIX.from], b = I[MIX.to], t = MIX.t, N = v => v[a] + (v[b] - v[a]) * t, C = v => new THREE.Color(v[a]).lerp(new THREE.Color(v[b]), t);
+  hemi.color.copy(C(LIGHT.sky)); hemi.groundColor.copy(C(LIGHT.gnd)); hemi.intensity = N(LIGHT.hi);
+  sun.color.copy(C(LIGHT.sun)); sun.intensity = N(LIGHT.si); sun.position.fromArray(LIGHT.at[a]).lerp(new THREE.Vector3(...LIGHT.at[b]), t);
+  scene.environmentIntensity = N(LIGHT.env); renderer.toneMappingExposure = N(LIGHT.exp);
+}
+function applyTOD() { common.apply(MIX); VIEW?.k.apply(MIX); lightTOD(); renderPicker(); }
+setInterval(() => { MIX = mixNow(); applyTOD(); }, 60000);   // 每 60 秒算一次進度（20 分鐘過渡）
+// ---------- 窗外景主題（R4）：只 import 正在用的那個；換主題時把舊的整個釋放（geometry、material、texture） ----------
+const VIEWS = [["C1", "現代玻璃", "玻璃帷幕、細框、屋頂綠化", "預設"], ["C2", "白色樓板", "每兩層一片白樓板、晚上燈帶"], ["A", "街角", "人行道、行道樹、對面公寓"], ["B", "綠地", "草地、步道、成群的樹"]];
+const VIEW_KEY = "jo-view";
+var VIEW = null, viewSeq = 0;   // var：setMode 可能比這一段先跑
+async function setView(id, save = true) {
+  if (!VIEWS.some(v => v[0] === id)) id = "C1";
+  const seq = ++viewSeq, mod = (await import(`/views/${id.toLowerCase()}.mjs`)).default;
+  if (seq !== viewSeq) return;   // 連點好幾個：只留最後一個
+  VIEW?.k.dispose();
+  const k = makeKit(THREE, mergeGeometries); mod.build(k, FLOOR); k.apply(MIX); scene.add(k.group);
+  VIEW = { id, k };
+  if (mode2d) { flatten(k.group, true); k.group.traverse(o => { if (o.userData.led) o.visible = false; }); }
+  else scene.background = k.skyTex;
+  if (save) try { localStorage.setItem(VIEW_KEY, id); } catch {}
+  renderPicker();
+}
+function renderPicker() {
+  const P = document.getElementById("viewPanel"); if (!P) return;
+  const was = document.activeElement?.closest?.("#viewPanel [data-view]")?.dataset.view;   // 重畫後焦點放回同一張卡（B3 N2）
+  P.innerHTML = `<h5>窗外景</h5><div class="sub">只換窗外和燈光；白天、黃昏、夜晚會跟著你的時間變</div>
+    <div class="vw-g">${VIEWS.map(([id, name, desc, tag]) => `<button type="button" class="vw-c${id === VIEW?.id ? " on" : ""}" data-view="${id}" aria-pressed="${id === VIEW?.id}">${tag ? `<span class="vw-dft">${tag}</span>` : ""}<img alt="" src="/assets/views/${id}.png" loading="lazy"><b>${name}</b><span class="d">${desc}</span></button>`).join("")}</div>
+    <div class="vw-f">現在是 <b>${TOD_NAME[todOf(MIX)]}</b>・選好的記在這台瀏覽器</div>`;
+  if (was) P.querySelector(`[data-view="${was}"]`)?.focus();
+}
+{
+  const btn = document.getElementById("viewBtn"), P = document.getElementById("viewPanel");
+  const show = on => { P.hidden = !on; btn.setAttribute("aria-expanded", String(on)); btn.setAttribute("aria-pressed", String(on)); if (on) { renderPicker(); (P.querySelector(".vw-c.on") || P.querySelector(".vw-c"))?.focus(); } };   // 打開時焦點到選中的那張（B3 N2）
+  btn.onclick = e => { e.stopPropagation(); show(P.hidden); };
+  P.addEventListener("click", e => { e.stopPropagation(); const c = e.target.closest("[data-view]"); if (c) setView(c.dataset.view); });   // 點一張就換，不用再按確定（R4）
+  document.addEventListener("click", () => { if (!P.hidden) show(false); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && !P.hidden) { show(false); btn.focus(); } });
+  let saved = null; try { saved = localStorage.getItem(VIEW_KEY); } catch {}
+  applyTOD();
+  setView(QS.get("view") || saved || "C1", !QS.get("view"));   // ?view=A|B|C1|C2 只看這一次，不記
+}
 function checker() {
   const cv = document.createElement("canvas"); cv.width = cv.height = 128;
   const c = cv.getContext("2d");
@@ -1208,6 +1459,7 @@ const FLAT = { floor: new THREE.MeshLambertMaterial({ map: checker() }), wall: n
   trim: new THREE.MeshLambertMaterial({ color: 0xd9ccb6 }), window: new THREE.MeshLambertMaterial({ color: 0x2b3a5c, emissive: 0x2b3a5c, emissiveIntensity: 0.5 }) };
 function toFlat(m, o) {
   if (Array.isArray(m)) return m.map(x => toFlat(x, o));
+  if (m.visible === false) return m;   // 點擊用的隱形方塊：保留原材質，不然 2D 會變成白色大方塊（設計師 R3）
   if (m === M.floor) return FLAT.floor;
   if (m === M.wall) return FLAT.wall;
   if (m === M.trim) return FLAT.trim;
@@ -1231,14 +1483,14 @@ function setMode(two) {
   sun.castShadow = !two;
   renderer.toneMapping = two ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   // 2D：頂面最亮、左側面次之、右側面最暗，像等角插畫
-  hemi.color.set(two ? 0xffffff : 0xfff6ea); hemi.groundColor.set(two ? 0x9c8f7c : 0xc9b9a6); hemi.intensity = two ? 1.25 : DUSK ? 0.45 : 0.9;
-  sun.color.set(two ? 0xffffff : DUSK ? 0xff9a5a : 0xfff1dc); sun.intensity = two ? 1.5 : DUSK ? 1.2 : 2.2;   // 黃昏：低角度的暖色夕陽
-  sun.position.copy(two ? TARGET0.clone().add(new THREE.Vector3(-6, 16, 14)) : DUSK ? new THREE.Vector3(-26, 9, 6) : new THREE.Vector3(-14, 26, 12));
-  scene.environmentIntensity = DUSK && !two ? 0.25 : 0.45;
-  scene.background = two ? STAGE2D : STAGE3D;
+  if (two) { hemi.color.set(0xffffff); hemi.groundColor.set(0x9c8f7c); hemi.intensity = 1.25; sun.color.set(0xffffff); sun.intensity = 1.5; sun.position.copy(TARGET0.clone().add(new THREE.Vector3(-6, 16, 14))); scene.environmentIntensity = 0.45; renderer.toneMappingExposure = 1; }
+  else lightTOD();   // 3D：照時段（白天、黃昏、夜晚）
+  scene.background = two ? STAGE2D : VIEW?.k.skyTex || STAGE3D;
+  if (VIEW) VIEW.k.group.traverse(o => { if (o.userData.led) o.visible = !two; });   // LED 細線在 2D 會變白線：藏起來（R4）
   document.querySelector(".stage").style.background = two ? "#f4efe6" : "";
   controls.enableRotate = !two;
   controls.target.copy(TARGET0); camera.position.copy(CAM0); camera.zoom = 1; camera.updateProjectionMatrix(); controls.update();
+  camForget?.();   // 重設視角、切 2D／3D：清掉拉近會議室前存下的視角
   document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === (two ? "2d" : "3d"))));
   document.querySelector(".hint").textContent = two ? "滾輪縮放" : "拖曳旋轉 · 滾輪縮放";
 }
@@ -1251,13 +1503,31 @@ function setTitles(on) {
 }
 document.getElementById("titles").onclick = () => setTitles(!document.body.classList.contains("show-titles"));
 try { setTitles(localStorage.getItem("office.titles") === "1"); } catch { setTitles(false); }
+// 手機工具列左右滑：右邊還有按鈕時加 .more（右側漸層），滑到底就拿掉（審查 B1 N2）
+{ const c = document.querySelector(".card-h .controls"), more = () => c.classList.toggle("more", c.scrollLeft + c.clientWidth < c.scrollWidth - 2);
+  c.addEventListener("scroll", more, { passive: true }); new ResizeObserver(more).observe(c); more(); }
+// 地點名牌（所有樓層名牌；舊名「部門牌」，localStorage 鍵沿用 office.deptTags）、小地圖：開關記在 localStorage，預設都顯示（老闆 2026-11-10）。2D、3D 共用同一批名牌，切模式不影響
+for (const [id, key, apply] of [["deptBtn", "office.deptTags", on => document.querySelector(".stage").classList.toggle("no-dept", !on)], ["miniBtn", "office.minimap", on => { document.querySelector(".minimap").hidden = !on; }]]) {
+  const b = document.getElementById(id), set = on => { apply(on); b.setAttribute("aria-pressed", String(on)); try { localStorage.setItem(key, on ? "1" : "0"); } catch {} };
+  b.onclick = () => set(b.getAttribute("aria-pressed") !== "true");
+  let on = true; try { on = localStorage.getItem(key) !== "0"; } catch {}
+  set(on);
+}
 document.getElementById("cam").onclick = () => setMode(mode2d);
 try { if (localStorage.getItem("jo-mode") === "2d") setMode(true); } catch {}
 if (!mode2d) setMode(false);   // 套用白天／黃昏的光線
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
   document.querySelectorAll(".view-tab").forEach(v => v.classList.toggle("on", v.id === "v-" + t.dataset.v));
+  if (t.dataset.v === "org") showOrg();
 });
+// 組織圖：每次切進來都重讀 /team.json（招人、離職、換分群後不用重新整理）；讀不到就顯示空狀態，不留舊畫面
+async function showOrg() {
+  const root = document.getElementById("org");
+  if (DEMO) return renderOrg(root, DEMO_TEAM, GM);
+  try { const t = await fetch("/team.json", { cache: "no-store" }).then(r => { if (!r.ok) throw 0; return r.json(); }); renderOrg(root, teamOf(t), String(t?.gm?.name || GM)); }
+  catch { renderOrg(root, [], GM, { error: true }); }
+}
 setInterval(() => document.getElementById("clock").textContent = now(), 1000);
 renderTeam();
 tick();
@@ -1272,7 +1542,7 @@ let idleTimer, lastActive = 0, nextWander = 0;
 // 有獨立辦公室的人（老闆、Atlas、team.json 標 office 的那個人）閒著時，平均每 OFFICE_OUT_MS 才走出辦公室一次（實際 ±25%；閒晃、打桌球都算）。
 // 想讓他們更常／更少出來，就改這個數字；開放區同事不受影響。
 const OFFICE_OUT_MS = 4 * 60 * 1000;
-const OFFICE = new Set(["owner", "atlas", ...officeIds]);   // team.json 標 "office": true 的人（最多 3 個）坐主管室
+const OFFICE = new Set(["owner", "atlas", ...officeIds]);   // 老闆、總經理和 team.json 標 "office": true 的人（最多 12 個）坐員工辦公室（北牆 O-1、O-2，西翼 O-3～O-6，東翼 O-7～O-12）
 const officeNext = {};
 // 現在可以走出辦公室嗎（開放區的人永遠可以）；第一次出門排在 25%～100% 的間隔之後，不會一打開頁面就全跑出來
 const mayLeave = id => !OFFICE.has(id) || Date.now() >= (officeNext[id] ??= Date.now() + OFFICE_OUT_MS * (0.25 + Math.random() * 0.75));
@@ -1283,6 +1553,7 @@ setInterval(() => {
   if (DEMO || !s || s.moving || paused || !["idle", "done"].includes(s.s)) return;
   const t = Date.now();
   if (t - lastActive < 8000 || t < nextWander) return;
+  if (meetingHome.atlas) return;   // 主持會議：站在大螢幕旁
   if (!atSpot(s, ...AGENTS.atlas.home)) { moveTo("atlas", "home"); nextWander = t + 5000; return; }   // 逛完就回辦公室
   if (!mayLeave("atlas")) return;
   const opts = WANDER.filter(k => k !== "home"), pick = opts[Math.floor(Math.random() * opts.length)];
@@ -1302,7 +1573,7 @@ setInterval(() => {
   const taken = new Set(Object.values(state).filter(s => s.target).map(s => spotKey(s.target.x, s.target.z)));   // 不要兩個人擠同一點
   for (const id of staff) {
     const s = state[id];
-    if (!s || s.moving || s.chat || !["idle", "done"].includes(s.s) || hasWork(id)) continue;   // 有工作的人不閒逛
+    if (!s || s.moving || s.chat || !["idle", "done"].includes(s.s) || hasWork(id) || meetingHome[id]) continue;   // 有工作的人、開會的人不閒逛
     if (t < (staffNext[id] ??= t + 4000 + Math.random() * 20000)) continue;
     const free = STAFF_WANDER.filter(k => !taken.has(spotKey(SPOT[k][0], SPOT[k][1])));
     const home = atSpot(s, ...AGENTS[id].home);
@@ -1328,8 +1599,23 @@ const CHATS = [
   ["最近在讀什麼？", "在看怎麼寫好的驗收標準"],
   ["好想下班", "才下午三點耶"],
 ];
-const chatLine = (id, text) => { const b = state[id].bubble; b.textContent = text; b.classList.add("show"); state[id].talkUntil = Date.now() + 2400; };
-const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s) && mayLeave(id) && !hasWork(id); };
+// 兩人都有 agents/<id>/CHAT.md（員工依背景寫的台詞）就各挑兩句輪流講；有一人沒有就用上面的通用台詞（hire-background T1）
+const chatCache = {};   /* id → { at, lines }：5 分鐘內不重讀 */
+async function ownLines(id) {
+  const c = chatCache[id];
+  if (c && Date.now() - c.at < 300_000) return c.lines;
+  let lines = [];
+  if (!DEMO) try { const r = await fetch(`/api/chat?id=${encodeURIComponent(id)}`, { cache: "no-store" }); if (r.ok) lines = (await r.json()).lines || []; } catch { /* 讀不到：通用台詞 */ }
+  chatCache[id] = { at: Date.now(), lines }; return lines;
+}
+async function chatLinesFor(a, b) {
+  const [la, lb] = await Promise.all([ownLines(a), ownLines(b)]), two = l => [...l].sort(() => Math.random() - 0.5).slice(0, 2);
+  if (!la.length || !lb.length) return CHATS[Math.floor(Math.random() * CHATS.length)];
+  const [x, y] = [two(la), two(lb)], n = Math.min(x.length, y.length);
+  return Array.from({ length: n }, (_, i) => [x[i], y[i]]).flat();   // a、b、a、b（smallTalk 偶數句是 a 講）；有人只有一句就只聊一來一回
+}
+const chatLine = (id, text) => { const b = state[id].bubble; b.textContent = text; b.classList.add("show"); tagSize.delete(b); state[id].talkUntil = Date.now() + 2400; };
+const freeToChat = id => { const s = state[id]; return s && !s.moving && !s.chat && ["idle", "done"].includes(s.s) && mayLeave(id) && !hasWork(id) && !meetingHome[id]; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let chatting = false;
 async function smallTalk() {
@@ -1337,7 +1623,7 @@ async function smallTalk() {
   if (pool.length < 2) return;
   chatting = true;
   const [a, b] = pool, [pa, pb] = CHAT_SPOTS[Math.floor(Math.random() * CHAT_SPOTS.length)];
-  const lines = CHATS[Math.floor(Math.random() * CHATS.length)];
+  const lines = await chatLinesFor(a, b);
   const ok = () => [a, b].every(id => state[id].chat && ["idle", "done"].includes(state[id].s));
   SPOT.chatA = [pa[0], pa[1], Math.PI / 2]; SPOT.chatB = [pb[0], pb[1], -Math.PI / 2];   // 左邊的人面向右、右邊的面向左
   state[a].chat = state[b].chat = true; leftOffice(a); leftOffice(b);
@@ -1354,15 +1640,26 @@ async function smallTalk() {
 }
 setInterval(() => { if (!DEMO && !paused && !chatting && Math.random() < 0.3) smallTalk(); }, 6000);
 
-Object.assign(window.office, { moveTo, state, smallTalk, onLive, AGENTS, setWait, PLAN, route, info: () => INFO });   // 方便在 console 測試
+Object.assign(window.office, { r2: () => R2, moveTo, state, smallTalk, chatLinesFor, chatCache, onLive, AGENTS, setWait, PLAN, route, info: () => INFO, THREE_V: THREE.Vector3, scene, renderer, camera, controls, setView, view: () => VIEW?.id, mix: () => MIX, say, pollOffice, boxHit });   // 方便在 console 測試
 
 // 卡住泡泡：Atlas 在等權限（"perm"）或等老闆回覆（"owner"）；null 就收起來
+var WAIT_V = null;   // 最後一次的 wait：總經理的名牌還沒建好時先記著（之後只有值變了才會再收到事件）
 function setWait(v) {
-  const el = document.querySelector('.tag[data-id="atlas"] .wait');
+  WAIT_V = v;
+  paintWaitEl();
+  if (state.atlas) renderOffice();   // 燈、大泡泡、名冊跟著變
+  R2?.waitChanged();   // 卡片開著：重新讀一次（回了話就變「現在沒有在等你」）
+}
+// Atlas 頭上的「等」：等權限、等你回覆；都沒有、但他主持的會議計畫在等你批准 →「🗳 等你批准計畫」（點了開那場；審查 B2 P2）
+function paintWaitEl() {
+  const el = state.atlas?.tagEl.querySelector(".wait");   // 不用 document.querySelector：名牌第一次畫出來之前不在 DOM 裡
   if (!el) return;
-  el.hidden = !v;
-  el.classList.toggle("perm", v === "perm");
-  el.textContent = v === "perm" ? "⏳ 等你批准權限" : v ? "💬 等你回覆" : "";
+  const v = WAIT_V, plan = !v && planRunOf("atlas");
+  el.hidden = !v && !plan;
+  el.classList.toggle("perm", v === "perm"); el.classList.toggle("plan", !!plan);
+  el.textContent = v === "perm" ? "⏳ 等你批准權限" : v ? "💬 等你回覆" : plan ? "🗳 等你批准計畫" : "";
+  el.setAttribute("role", "button"); el.tabIndex = v || plan ? 0 : -1; el.title = v ? "點了看要你回什麼" : plan ? "點了打開那場會議的計畫" : "";
+  el.dataset.run = plan || "";
 }
 function setOnline(on) {
   if (!on) { status("atlas", "offline", `${GM} 沒有在跑`); hush("atlas"); }
@@ -1391,8 +1688,9 @@ function startWork(who, desc, ts, fx) {
 const $ = id => document.getElementById(id);
 function openCard(id) {
   if (!AGENTS[id] || !state[id]) return;
-  cardId = id; cardCtx = undefined; moodOpen = false; document.getElementById("shelf").hidden = true; document.getElementById("meetPanel").hidden = true; $("person").hidden = false; renderCard();
+  cardId = id; cardCtx = undefined; cardBg = undefined; bgEdit = false; moodOpen = false; document.getElementById("shelf").hidden = true; MEETUI?.close(); R2?.closeTask(); R2?.closeWait(); $("person").hidden = false; renderCard();   // 「要你回什麼」卡和資訊卡互斥（審查 B1 N2）
   if (AGENTS[id].type && !DEMO) fetch("/ctx").then(r => r.json()).then(c => { if (cardId === id) { cardCtx = c[AGENTS[id].type] ?? null; renderCard(); } }).catch(() => {});
+  if (AGENTS[id].type && !DEMO) fetch(`/api/background?id=${encodeURIComponent(id)}`, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(b => { if (cardId === id) { cardBg = b; renderCard(); } }).catch(() => {});
 }
 function closeCard() { cardId = null; $("person").hidden = true; }
 function renderCard() {
@@ -1414,6 +1712,14 @@ function renderCard() {
       const fresh = !!a.hiredAt, say = fresh ? `幫 ${a.name} 做新人訓練` : `幫 ${a.name} 開工`;
       parts.unshift(`<div class="pend"><h4><span class="pendtag">${fresh ? "待新人訓練" : "還沒上班"}</span></h4>${fresh ? "還沒做新人訓練" : "還沒開 session"}，所以 Desktop 側邊欄還看不到 ${esc(a.name)}。去跟 ${GM} 說：<div class="say"><b>「${esc(say)}」</b><button type="button" class="btn primary copy" data-copy="${esc(say)}">複製</button></div></div>`); }
   }
+  if (a.type && cardBg) {   // 背景（hire-background T1）：IDENTITY.md「## 背景」；可以寫的辦公室才有「編輯」
+    const b = cardBg.background, cto = cardBg.file.endsWith(".local.md");
+    parts.push(bgEdit
+      ? `<div class="pbg"><h4>背景</h4><textarea class="bgta" maxlength="300" rows="4" placeholder="例：哈佛財經畢業、10 年投資研究經驗" aria-label="${esc(a.name)} 的背景">${esc(b)}</textarea>
+          <small class="bgnote">最多 6 行、300 字。存到 <code>${esc(cardBg.file)}</code>${cto ? "（不進 git：agents/cto 是公開範本）" : ""}，${esc(a.name)} 下次開 session 會讀到。</small>
+          <div class="bgact"><span class="err" role="alert"></span><button type="button" class="btn act-bgcancel">取消</button><button type="button" class="btn primary act-bgsave">儲存</button></div></div>`
+      : `<div class="pbg"><h4>背景${!DEMO && HIRE.WRITABLE ? ' <button type="button" class="linkbtn act-bgedit">編輯</button>' : ""}</h4>${b ? `<div class="bgtxt">${esc(b)}</div>` : '<span class="mut">還沒寫背景</span>'}</div>`);
+  }
   if (a.type && cardCtx !== undefined) {   // 部門 session 的 context（server 的 /ctx）
     const k = cardCtx, c = k == null ? "" : k < 200 ? "#2fa84f" : k < 350 ? "#e0a800" : "#d64545";
     parts.push(`<div class="ctx"><h4>Context · ${k == null ? "沒有 session" : k + "K"}</h4>${k == null ? "" : `<div class="ctxbar" title="<200K 綠、200–350K 黃、≥350K 紅"><i style="width:${Math.min(100, k / 5)}%;background:${c}"></i></div>`}</div>`);
@@ -1423,14 +1729,57 @@ function renderCard() {
   if (a.type) parts.push(`<div><h4>跟 ${esc(a.name)} 說話</h4>點 Desktop 側欄的 <b>${esc(a.name)}｜${esc(a.role)}</b> 直接打字；這件事 ${GM} 不會追蹤。</div>`);
   else if (id === "atlas") parts.push(`<div><h4>交辦</h4>在 Desktop 的 <b>${GM}</b> session 打字。</div>`);
   if (a.type && !DEMO && HIRE.WRITABLE) parts.push(`<div class="pf"><button type="button" class="btn act-move">換座位</button><span>座位 ${esc(a.seat || "")}</span><button type="button" class="linkbtn copy" data-copy="${esc(`幫 ${a.name} 辦離職`)}" title="複製「幫 ${esc(a.name)} 辦離職」，貼給 ${GM}">請總經理辦離職</button></div>`);
+  const keep = bgEdit && $("pBody").querySelector(".pbg .bgta")?.closest(".pbg"), focus = keep && document.activeElement === keep.querySelector(".bgta");   // 編輯中：重畫時保留打到一半的字和游標
   $("pBody").innerHTML = parts.join("");
+  if (keep) { $("pBody").querySelector(".pbg")?.replaceWith(keep); if (focus) keep.querySelector(".bgta").focus(); }
+}
+async function saveBg() {
+  const box = $("pBody").querySelector(".pbg"), id = cardId, err = box.querySelector(".err"), btn = box.querySelector(".act-bgsave");
+  const v = box.querySelector(".bgta").value;
+  if (v.split("\n").filter(l => l.trim()).length > 6) { err.textContent = "背景最多 6 行"; return; }
+  btn.disabled = true; err.textContent = "";
+  try {
+    const r = await fetch("/api/background", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, background: v }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = j.error || "存不進去"; btn.disabled = false; return; }
+    if (cardId === id) { cardBg = j; bgEdit = false; renderCard(); }
+  } catch { err.textContent = "連不到辦公室 server"; btn.disabled = false; }
 }
 $("pClose").onclick = closeCard;
 let moodOpen = false;
-$("pBody").addEventListener("click", e => { if (e.target.closest(".moodbtn")) { moodOpen = !moodOpen; renderCard(); } if (e.target.closest(".act-move")) HIRE.startMove(cardId); });
+$("pBody").addEventListener("click", e => { if (e.target.closest(".moodbtn")) { moodOpen = !moodOpen; renderCard(); } if (e.target.closest(".act-move")) HIRE.startMove(cardId);
+  if (e.target.closest(".act-bgedit")) { bgEdit = true; renderCard(); $("pBody").querySelector(".bgta")?.focus(); }
+  if (e.target.closest(".act-bgcancel")) { bgEdit = false; renderCard(); }
+  if (e.target.closest(".act-bgsave")) saveBg(); });
+$("pBody").addEventListener("input", e => { if (e.target.closest(".bgta")) { const err = $("pBody").querySelector(".pbg .err"); if (err) err.textContent = ""; } });   // 改了字：上一次的錯誤（例如「背景最多 6 行」）不再顯示（審查 B1 N1）
 addEventListener("keydown", e => { if (e.key === "Escape" && cardId) closeCard(); });
 // 點名牌或點人物都會開資訊卡；拖曳旋轉視角不算點
-labelRenderer.domElement.addEventListener("click", e => { const t = e.target.closest(".name") && e.target.closest(".tag"); if (t) openCard(t.dataset.id); });
+labelRenderer.domElement.addEventListener("click", e => {
+  const tag = e.target.closest(".tag"); if (!tag) return;
+  const id = tag.dataset.id, s = state[id];
+  // 觸控裝置（沒有滑鼠停留）：小名牌第一下先展開，展開中再點才開卡（B1 N4；桌機照舊一點就開）
+  const waitOn0 = id === "atlas" && !tag.querySelector(".wait")?.hidden;   // 總經理在等你：手機一點也直接開「要你回什麼」（審查 B3 R3）
+  if (TOUCH && s && !waitOn0 && e.target.closest(".pl") && !tag.classList.contains("big") && !tag.classList.contains("peek")) { peek(id, true); clearTimeout(s.peekT); s.peekT = setTimeout(() => peek(id, false), 3000); return; }
+  const wt = tag.querySelector(".wait"), waitOn = id === "atlas" && !wt?.hidden;   // 總經理頭上有「等你回覆／等權限／等你批准計畫」：點泡泡或名牌都開那張
+  if (e.target.closest(".wait") || (waitOn && e.target.closest(".pl"))) { closeCard(); return wt.classList.contains("plan") ? openMeet(wt.dataset.run) : R2?.openWait(); }
+  if (e.target.closest(".name, .hd")) return openCard(id);
+  const c = e.target.closest(".st") && s?.card;   // 頭上任務卡 → 任務詳情卡（R2 ②）；等你批准計畫 → 那場會議
+  if (c?.ref) { const i = c.ref.lastIndexOf("/"); R2?.openTask(c.ref.slice(0, i), c.ref.slice(i + 1)); }
+  else if (c?.run) openMeet(c.run);
+});
+labelRenderer.domElement.addEventListener("keydown", e => { const w = (e.key === "Enter" || e.key === " ") && e.target.closest?.(".tag .wait"); if (w) { e.preventDefault(); w.classList.contains("plan") ? openMeet(w.dataset.run) : R2?.openWait(); } });
+// 滑過／鍵盤 focus：小名牌原地展開成大泡泡（.peek）；展開中 declutter 跳過這個人，鄰居照收合時的框判斷（B1 M4、B2 P3）
+const TOUCH = matchMedia("(hover: none)").matches;
+function peek(id, on) {
+  const s = state[id]; if (!s || !!s.peek === on) return;
+  if (on && s.tagEl.classList.contains("big")) return;   // 已經是大泡泡：不用展開
+  s.peek = on; s.tagEl.classList.toggle("peek", on);
+}
+const peekOf = e => e.target.closest?.(".tag")?.dataset.id;
+labelRenderer.domElement.addEventListener("pointerover", e => { if (e.pointerType === "mouse" && e.target.closest(".pl")) peek(peekOf(e), true); });
+labelRenderer.domElement.addEventListener("pointerout", e => { const pl = e.target.closest?.(".pl"); if (e.pointerType === "mouse" && pl && !pl.contains(e.relatedTarget)) peek(peekOf(e), false); });
+// 鍵盤 focus 才展開：滑鼠按下 .wait 也會 focus，展開會把 .wait 往上推，放開時點不到（click 落在 .tag）
+labelRenderer.domElement.addEventListener("focusin", e => { if (e.target.closest?.(".pl") && e.target.matches(":focus-visible")) peek(peekOf(e), true); });
+labelRenderer.domElement.addEventListener("focusout", e => { const pl = e.target.closest?.(".pl"); if (pl && !pl.contains(e.relatedTarget) && !pl.matches(":hover")) peek(peekOf(e), false); });   // 焦點離開名牌、滑鼠也不在上面才收（.wait 失焦不收：按名字時會先觸發它）
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function agentAt(e) {   // 滑鼠底下是哪個人（沒有就 null）
   const r = renderer.domElement.getBoundingClientRect();
@@ -1448,7 +1797,7 @@ renderer.domElement.addEventListener("pointerup", e => {
   const id = agentAt(e);
   if (id) return openCard(id);
   if (ray.intersectObjects(SHELF_HIT, false).length) openShelf();   // 點閱覽角的書櫃：書架
-  else if (ray.intersectObjects(MEET_HIT, false).length) openMeet();   // 點會議室：會議面板
+  else if (ray.intersectObjects(MEET_HIT, false).length) openMeet();   // 點會議室或大螢幕：會議室畫面（R1）
 });
 // 滑過人物：游標變手指，提示可以點
 let hoverId = null, lastMove = 0;
@@ -1544,7 +1893,7 @@ const DEMO_INFO = (() => {
   return { people: {
     dev: P({ kind: "work", text: "T3 首頁表單" }, 1, M("smooth", "😊", "順", R(1, "一次就過：登入頁"), R(3, "一次就過：API 文件")), { month: 9, tasks: 6, direct: 3, peers: [{ id: "qa", n: 4 }, { id: "product", n: 2 }] }),
     qa: P({ kind: "wait", text: `等 ${GM} 驗收 T5` }, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 5, tasks: 5, direct: 0, peers: [{ id: "dev", n: 4 }] }),
-    product: P({ kind: "blocked", text: "卡住 T2：等你決定定價" }, 1, M("stuck", "😣", "卡", R(1, "卡住（blocked）：定價頁（等你決定定價）"), R(4, "被糾正：規格少了驗收標準")), { month: 7, tasks: 5, direct: 2, peers: [{ id: "dev", n: 2 }, { id: "design", n: 2 }] }),
+    product: P({ kind: "blocked", text: "等老闆拍板 T2：等你決定定價" }, 1, M("stuck", "⏳", "等回覆", R(1, "等老闆拍板：定價頁（等你決定定價）")), { month: 7, tasks: 5, direct: 2, peers: [{ id: "dev", n: 2 }, { id: "design", n: 2 }] }),
     design: P({ kind: "work", text: "T4 首頁視覺" }, 3, M("tired", "🥱", "累", R(0, "手上 3 件沒交：T4、T6、T7")), { month: 6, tasks: 6, direct: 0, peers: [{ id: "product", n: 2 }] }),
     mkt: P(null, 0, M("normal", "😐", "普通", R(0, "近 7 天沒有退件、沒有被糾正，也還沒有被收下的交件")), { month: 2, tasks: 2, direct: 0, peers: [] }, false),
     admin: P(null, 0, M("smooth", "😊", "順", R(2, "一次就過：下週行程")), { month: 4, tasks: 3, direct: 1, peers: [] }),
@@ -1560,16 +1909,57 @@ const DEMO_INFO = (() => {
 })();
 // 有工作的人（部門 session 正在回、或帳本裡有沒交的派工、或卡住）：不閒逛、不去聊天，人在外面就回座位
 function hasWork(id) { const p = INFO.people[id]; return deptBusy.has(id) || (p?.open ?? 0) > 0 || ["work", "blocked"].includes(p?.bubble?.kind); }
-const BUBBLE_ICON = { work: "⌨ ", wait: "⏳ ", blocked: "⛔ " };
+// ★2 任務卡（R1 定稿）：「● T3 標題（前 12 字）  狀態字」；修改中、卡住才寫狀態字；say() 的工具在第二行
+const T12 = t => { const a = [...String(t || "")]; return a.length > 12 ? a.slice(0, 11).join("") + "…" : a.join(""); };
+const NO_TITLE = '<span class="nt">（沒有標題）</span>';
+function paintSt(id) {
+  const s = state[id], b = s.card; if (!s.st) return;
+  s.st.hidden = !b;
+  const html = !b ? "" : (() => {
+    const tl = s.tl && Date.now() < s.tl.until ? `<span class="tl">${s.tl.tool ? `<em>${s.tl.tool}</em> ` : ""}${s.tl.text}</span>` : "";
+    if (b.kind === "ask") return `<i class="d"></i><span class="t">${b.task_id ? `<b>${esc(b.task_id)}</b> ${b.title ? esc(T12(b.title)) : NO_TITLE}` : esc(b.text)}</span><span class="s">${esc(b.word || "")}</span>${tl}`;   // 等你重開 session／等你看進度／等你批准計畫（bubble.mjs）
+    if (b.kind === "wait") return `<i class="d"></i><span class="t">${esc(b.wait_on ? "等 " + b.wait_on.map(d => `${d.id}（${whoName(d.owner)}）`).join("、") : b.text)}</span><span class="s"></span>${tl}`;   // 依賴等待：「等 T1（Ben）」
+    const what = !b.task_id ? esc(b.text) : `<b>${esc(b.task_id)}</b> ${b.kind === "blocked" ? (b.reason || b.title ? esc(b.reason || b.title) : NO_TITLE) : b.title ? esc(T12(b.title)) : NO_TITLE}`;
+    return `<i class="d"></i><span class="t">${what}</span><span class="s">${b.kind === "blocked" ? "等老闆拍板" : b.rev ? "修改中" : ""}</span>${tl}`;
+  })();
+  const cls = "st k2 " + (b?.kind || "") + (b?.rev ? " rev" : "");
+  if (s.st.innerHTML !== html || s.st.className !== cls) { s.st.innerHTML = html; s.st.className = cls; tagSize.delete(s.pl); }
+  s.st.title = b ? (b.kind === "blocked" ? `${b.task_id || ""} ${b.title || ""}：${b.reason || ""}` : b.kind === "ask" ? `${b.word || ""} ${b.task_id || ""} ${b.title || ""}`.trim() : b.task_id ? `${b.task_id} ${b.title || ""}` : b.text || "") : "";
+}
+// 頭上泡泡（bubble.mjs 的規則表）：燈、大小、狀態字、aria-label；等你的人名冊也亮（B1 M1、M5，B2 P2）
+function meetOf(id) {
+  if (!inMeeting(id)) return null;
+  return { status: MEETING.status, host: MEETING.host === id, speaking: MEETING.status === "進行中" && !!MEETING.people.find(x => x.id === id)?.speaking };
+}
+const NEW_DOC_MS = 24 * 3600e3, NARROW = matchMedia("(max-width: 560px)");
+NARROW.addEventListener?.("change", () => renderOffice());
+function paintBubble(id, i) {
+  const s = state[id], a = AGENTS[id], b = bubbleOf(i), big = !i.quiet && (b.level === 0 || (b.level === 1 && !NARROW.matches && !i.meet));   // quiet：總經理頭上已經有「等」的那顆，名牌不必再變大   // 手機：只有等你的人是大泡泡，工作中的留小名牌＋綠燈（點一下展開），不然整層都在讓位
+  if (i.planRun && b.card?.kind === "ask" && !b.card.ref) b.card.run = i.planRun;
+  const doc = !DEMO && INFO.shelf?.some(x => x.who === id && x.accepted === false && Date.now() - Date.parse(x.date) < NEW_DOC_MS);   // 24 小時內交件、還沒收下：📄（沒有 accepted 欄位的舊資料不顯示）
+  const icon = (b.level === 0 ? (b.light === "perm" ? "⏳" : "💬") : "") + (doc ? "📄" : "") + (b.card?.more > 0 ? ` +${b.card.more}` : "");
+  const label = labelOf(a.name, a.title || (a.boss ? "老闆" : ""), b) + (doc ? "，有新交件" : "");
+  const t = s.tagEl;
+  if (t.dataset.lt !== b.light || t.classList.contains("big") !== big || s.line !== b.line || s.ic.textContent !== icon) tagSize.delete(s.pl);
+  t.dataset.lt = b.light; t.classList.toggle("big", big); t.classList.toggle("lv0", b.level === 0);
+  if (big && s.peek) { s.peek = false; t.classList.remove("peek"); }
+  t.classList.toggle("askcard", !!i.meet && !!b.card);   // 開會中又在等你：任務卡蓋過會議標籤
+  s.ic.textContent = icon; s.nameEl.setAttribute("aria-label", label); s.nameEl.title = label;
+  s.lv = b.level; s.line = b.line;
+  return b;
+}
 function renderOffice() {
+  const asks = askBy(askTasks(meetList(), INFO));
+  for (const id of ["owner", "atlas"]) if (state[id]) paintBubble(id, { wait: id === "atlas" ? WAIT_V : null, planAsk: !!planRunOf(id), planRun: planRunOf(id), meet: meetOf(id), asks: asks.get(id) || [], quiet: id === "owner" || (id === "atlas" && (!!WAIT_V || !!planRunOf(id))) });
+  paintWaitEl();
   for (const id of staff) {
     const s = state[id]; if (!s) continue;
-    const p = INFO.people[id], b = p?.bubble || (deptBusy.has(id) ? { kind: "work", text: s.task && s.task !== "—" ? s.task : "處理中" } : null);
-    const text = b?.wait_on ? "等 " + b.wait_on.map(d => `${d.id}（${whoName(d.owner)}）`).join("、") : b?.text;   // 依賴等待：「等 T1（Ben）」
-    s.st.hidden = !b; s.st.className = "st " + (b?.kind || ""); s.st.textContent = b ? BUBBLE_ICON[b.kind] + text : "";
+    const p = INFO.people[id];
+    const b = paintBubble(id, { asks: asks.get(id) || [], planAsk: !!planRunOf(id), planRun: planRunOf(id), meet: meetOf(id), card: p?.bubble || null, busy: deptBusy.has(id), task: s.task, nosess: !DEMO && !!p && !p.session, legacy: !AGENTS[id].hiredAt });
+    s.card = b.card; paintSt(id);
     const ns = s.tagEl.classList.toggle("nosess", !DEMO && !p?.session);
     s.tagEl.classList.toggle("legacy", !AGENTS[id].hiredAt);   // 沒有 hired_at（舊名單、搬家過來的）：灰色時寫「還沒上班」，不是「待新人訓練」
-    if (s.nosess !== ns) { s.nosess = ns; tagSize.delete(s.nameEl); }   // 名牌變寬（「待新人訓練」）：讓位要重量
+    if (s.nosess !== ns) { s.nosess = ns; tagSize.delete(s.pl); }   // 名牌變寬（「待新人訓練」）：讓位要重量
     const pend = !DEMO && !!p && !p.session;   // 還沒有 session ＝ 待新人訓練：灰色材質（avatar.mjs 的第二張共用貼圖）
     if (s.pend !== pend) { s.pend = pend; paint(s.obj, pend); }
     if (hasWork(id) && !inMeeting(id) && !s.chat && !s.moving && !atSpot(s, ...AGENTS[id].home)) moveTo(id, "home");   // 開會中的人留在會議室
@@ -1579,7 +1969,7 @@ function renderOffice() {
 async function pollOffice() {
   if (DEMO) INFO = DEMO_INFO;
   else try { const d = await (await fetch("/api/office")).json(); if (d && d.people) INFO = d; } catch {}
-  renderOffice();
+  renderOffice(); R2?.refresh();
 }
 setInterval(pollOffice, 15000);
 
@@ -1587,31 +1977,34 @@ setInterval(pollOffice, 15000);
 const ringOf = id => {
   if (!AGENTS[id].type) return ["working", "thinking"].includes(state[id]?.s) ? "#22c55e" : state[id]?.s === "waiting" ? "#f59e0b" : "#cfc8bd";
   const k = INFO.people[id]?.bubble?.kind;
-  return k === "blocked" || k === "wait" ? "#f59e0b" : hasWork(id) ? "#22c55e" : "#cfc8bd";
+  return k === "blocked" ? "#f59e0b" : hasWork(id) ? "#22c55e" : "#cfc8bd";   // 黃圈只給在等老闆拍板的；等上游同事（wait）算在工作中（老闆 2026-11-10，審查 B4 N4）
 };
 function renderRail() {
   const ids = ["owner", "atlas", ...staff].filter(id => AGENTS[id]);
   document.getElementById("rail").innerHTML = ids.map(id => {
-    const a = AGENTS[id], off = !DEMO && !!a.type && !INFO.people[id]?.session;
-    return `<button type="button" class="r${off ? " off" : ""}" data-id="${id}" title="${esc(a.name)} · ${esc(a.role)}${off ? "（還沒有 session）" : ""}" style="--c:${a.color};--ring:${ringOf(id)}"><span class="av">${esc(a.m || "?")}</span><span class="nm">${esc(a.name)}</span></button>`;
-  }).join("");
+    const a = AGENTS[id], off = !DEMO && !!a.type && !INFO.people[id]?.session, ask = state[id]?.lv === 0;   // 等你：琥珀外圈點＋文字（3D 的泡泡被擋住時，名冊一定看得到；B1 N1）
+    const tip = `${a.name} · ${a.role}${off ? "（還沒有 session）" : ""}${ask ? `，${state[id].line}` : ""}`;
+    return `<button type="button" class="r${off ? " off" : ""}${ask ? " ask" : ""}" data-id="${id}" title="${esc(tip)}" aria-label="${esc(tip)}" style="--c:${a.color};--ring:${ringOf(id)}"><span class="av">${esc(a.m || "?")}</span><span class="nm">${esc(a.name)}</span></button>`;
+  }).join("") + `<button type="button" class="r ov-open" data-ov title="全員狀態（依工作狀態分組）" aria-label="展開全員狀態">展開 ›</button>`;   // 小小一行，不要讓名冊變高太多（手機上會蓋到西翼門牌）
 }
-document.getElementById("rail").addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) openCard(b.dataset.id); });
+document.getElementById("rail").addEventListener("click", e => { if (e.target.closest("[data-ov]")) return R2?.showOverview(true); const b = e.target.closest("[data-id]"); if (b) openCard(b.dataset.id); });
 
-// 右上小地圖：房間、主管亭、每個人的位置；點一下鏡頭跳過去（「重設視角」回全景）
+// 右上小地圖：房間、桌島、每個人的位置；點一下鏡頭跳過去（「重設視角」回全景）
 const mm = document.getElementById("mm"), mg = mm.getContext("2d");
 const MX = x => (x - FLOOR.x0) / (FLOOR.x1 - FLOOR.x0) * mm.width, MZ = z => (z - FLOOR.z0) / (FLOOR.z1 - FLOOR.z0) * mm.height;
 function drawMap() {
   mg.fillStyle = "#efe6d6"; mg.fillRect(0, 0, mm.width, mm.height);
   for (const r of PLAN.rooms) { mg.fillStyle = r.kind === "dept" ? r.color + "55" : r.kind === "exec" ? "#d6bd96" : "#e3cfae"; mg.fillRect(MX(r.x0) + 1, MZ(r.z0) + 1, MX(r.x1) - MX(r.x0) - 2, MZ(r.z1) - MZ(r.z0) - 2); }
-  mg.fillStyle = "#f1f0ec"; for (const o of PLAN.obstacles) if (o.furn && o.id !== "booth") mg.fillRect(MX(o.furn.x0), MZ(o.furn.z0), MX(o.furn.x1) - MX(o.furn.x0), MZ(o.furn.z1) - MZ(o.furn.z0));   // 桌島、前排白桌
+  mg.fillStyle = "#f1f0ec"; for (const o of PLAN.obstacles) if (o.furn) mg.fillRect(MX(o.furn.x0), MZ(o.furn.z0), MX(o.furn.x1) - MX(o.furn.x0), MZ(o.furn.z1) - MZ(o.furn.z0));   // 桌島
   for (const s of Object.values(state)) { mg.beginPath(); mg.arc(MX(s.root.position.x), MZ(s.root.position.z), 5, 0, 7); mg.fillStyle = ringOf(s.id) === "#cfc8bd" ? "#9a917f" : ringOf(s.id); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = "#fff"; mg.stroke(); }
 }
 setInterval(drawMap, 500);
 mm.addEventListener("click", e => {
   const r = mm.getBoundingClientRect(), x = FLOOR.x0 + (e.clientX - r.left) / r.width * (FLOOR.x1 - FLOOR.x0), z = FLOOR.z0 + (e.clientY - r.top) / r.height * (FLOOR.z1 - FLOOR.z0);
-  controls.target.set(x, 0, z); camera.position.copy(controls.target).add(CAM0.clone().sub(TARGET0)); camera.zoom = 2.4; camera.updateProjectionMatrix(); controls.update();
+  camOnto(x, z);
 });
+function camOnto(x, z) { controls.target.set(x, 0, z); camera.position.copy(controls.target).add(CAM0.clone().sub(TARGET0)); camera.zoom = 2.4; camera.updateProjectionMatrix(); controls.update(); }
+const focusPerson = id => { const p = state[id]?.root.position; if (p) camOnto(p.x, p.z); };   // 總覽、任務卡的「看 Rex」：鏡頭移到他的位置（R2 ④）
 
 // 書架：點閱覽角的書櫃（或工具列的「書架」）列出最近 20 件交件：檔名、誰交的、日期、有沒有驗收
 const whoName = id => !id ? "—" : AGENTS[id]?.name || id;
@@ -1619,32 +2012,56 @@ const fmtDay = iso => { const d = new Date(iso); return isNaN(d) ? "—" : d.toL
 function renderShelf() {
   const list = INFO.shelf || [];
   document.getElementById("shelfBody").innerHTML = list.length
-    ? `<ul class="shelf-list">${list.map(s => `<li><b>${esc(s.name)}</b><span>${esc(whoName(s.who))} · ${esc(fmtDay(s.date))} · <i class="${s.accepted ? "ok" : ""}">${s.accepted ? "✓ 已驗收" : "未驗收"}</i></span><span class="k">${esc(s.run_id)}${s.task_id ? " / " + esc(s.task_id) : ""}</span></li>`).join("")}</ul>`
+    ? `<ul class="shelf-list">${list.map(s => `<li><b>${s.path ? `<button type="button" class="shelf-open" data-run="${esc(s.run_id)}" data-path="${esc(s.path)}" data-meta="${esc(`${whoName(s.who)} 交的・${fmtDay(s.date)}・${s.accepted ? "✓ 已收下" : "還沒收下"}${s.task_id ? `・${s.task_id}` : ""}`)}">${esc(s.name)}</button>` : esc(s.name)}</b><span>${esc(whoName(s.who))} · ${esc(fmtDay(s.date))} · <i class="${s.accepted ? "ok" : ""}">${s.accepted ? "✓ 已驗收" : "未驗收"}</i></span><span class="k">${esc(s.run_id)}${s.task_id ? " / " + esc(s.task_id) : ""}</span></li>`).join("")}</ul>`
     : "<p>還沒有交件。部門交件（runtime/runs/&lt;run&gt;/artifacts/）後會出現在這裡。</p>";
 }
-function openShelf() { closeCard(); document.getElementById("meetPanel").hidden = true; document.getElementById("shelf").hidden = false; renderShelf(); pollOffice(); }
+function openShelf() { closeCard(); MEETUI?.close(); R2?.closeWait(); R2?.closeTask(); document.getElementById("shelf").hidden = false; renderShelf(); pollOffice(); }
 document.getElementById("shelfBtn").onclick = openShelf;
 document.getElementById("shelfClose").onclick = () => { document.getElementById("shelf").hidden = true; };
-addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("shelf").hidden = true; });
+document.getElementById("shelfBody").addEventListener("click", e => { const b = e.target.closest(".shelf-open"); if (b) R2?.openDoc({ run: b.dataset.run, path: b.dataset.path, meta: b.dataset.meta }); });   // 書架點檔名 → 交件預覽（R2 ①）
+addEventListener("keydown", e => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".docv:not([hidden])")) document.getElementById("shelf").hidden = true; });   // 預覽開著時 Esc 只關預覽（B4 N2）
 
 // 名牌不互相重疊：每一格用投影算出名牌的位置（不讀 DOM），依優先順序留下不重疊的，其餘先藏起來（名冊裡都看得到）。
 // 優先：老闆、Atlas → 有泡泡的人 → 工作中 → 其他；房間標示最後，碰到名牌就讓位
+// 名牌上面每一層到下一層的距離：.tag 的 flex gap＋自己的 margin-bottom（以前寫死 2px，比實際少 6px，人多時卡片會壓到別人的名牌）
+// 兩個框 [左, 上, 右, 下] 有沒有疊到：交疊 1px 以上才算，貼邊（差不到 1px）不算（審查 B3 N1：Hazel 的卡片跟 Felix 的名牌實際隔 0.4px，量尺寸四捨五入後變成疊 0.1px 就被藏）
+function boxHit(a, b) { return a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1; }   // 交疊不到 1px 不算（offsetWidth/Height 會四捨五入，貼邊的兩個框常算出零點幾 px 的假重疊）；function 才會 hoist，window.office 那行就拿得到
+const gapMemo = new WeakMap();
+const gapBelow = el => { let g = gapMemo.get(el); if (g === undefined) gapMemo.set(el, g = (parseFloat(getComputedStyle(el.parentElement).rowGap) || 0) + (parseFloat(getComputedStyle(el).marginBottom) || 0)); return g; };
 function declutter() {
   const cw = labelRenderer.domElement.clientWidth, ch = labelRenderer.domElement.clientHeight, kept = [];
-  const hit = (a, m = 1) => kept.some(b => a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m);
+  // 左邊的名冊也算佔位：名牌、門牌落在名冊底下就讓位藏起來，不要被蓋一半（審查 B2 N1：手機上 O-6 門牌只看得到「室 O-6」）
+  // 打開的全員狀態總覽（R2 ④）也一樣：底下的名牌、門牌先藏起來
+  const lr = labelRenderer.domElement.getBoundingClientRect();
+  for (const el of [document.getElementById("rail"), document.querySelector(".ov:not([hidden])")]) { const rb = el?.offsetParent ? el.getBoundingClientRect() : null; if (rb && rb.width) kept.push([rb.left - lr.left, rb.top - lr.top, rb.right - lr.left, rb.bottom - lr.top]); }
+  const hit = a => kept.some(b => boxHit(a, b));
   const size = (el, hidden) => { let s = tagSize.get(el); if ((!s || declutterN % 30 === 0) && !hidden && el.offsetWidth) tagSize.set(el, s = [el.offsetWidth, el.offsetHeight]); return s; };
-  const prio = s => s.id === "owner" || s.id === "atlas" ? 0 : !s.st || s.st.hidden ? (["working", "thinking"].includes(s.s) ? 2 : 3) : 1;
+  const prio = s => s.id === "owner" || s.id === "atlas" || s.lv === 0 ? 0 : s.lv === 1 ? 1 : 2;   // 等你（bubble.mjs level 0）跟老闆、總經理同一級
   for (const s of Object.values(state).sort((a, b) => prio(a) - prio(b))) {
-    const hid = s.tagEl.classList.contains("hid"), sz = size(s.nameEl, hid), bz = s.st && !s.st.hidden ? size(s.st, hid) : null;
+    const hid = s.tagEl.classList.contains("hid");
+    // 藏起來的名牌是 display:none，量不到：快取被清掉時（名牌變寬、進出會議）暫時打開量一次，不然會永遠藏著
+    const meas = el => size(el, hid) || (hid ? (s.tagEl.classList.remove("hid"), tagSize.set(el, el.offsetWidth ? [el.offsetWidth, el.offsetHeight] : undefined), s.tagEl.classList.add("hid"), tagSize.get(el)) : null);
+    // 名牌本體（.pl：小名牌或大泡泡，任務卡、會議標籤都在裡面）＋上面的 say／閒聊泡泡、Atlas 的「等」
+    // 滑過展開中（peek）：不重量、不改 .hid，佔位用收合時量到的尺寸，位置照這一幀的投影（B1 M4、B2 P3）
+    const sz = s.peek ? s.plSz : meas(s.pl); if (!s.peek && sz) s.plSz = sz;
+    const bu = s.bubble.classList.contains("show") ? meas(s.bubble) : null, wt = s.tagEl.querySelector(".wait"), wz = wt && !wt.hidden ? meas(wt) : null;   // say／閒聊泡泡、Atlas 的「等」（R1 #1）
     if (!sz) continue;
     s.tag.getWorldPosition(_v).project(camera);
-    const w = Math.max(sz[0], bz?.[0] ?? 0), x = (_v.x + 1) / 2 * cw, y = (1 - _v.y) / 2 * ch, r = [x - w / 2, y - sz[1] - (bz ? bz[1] + 2 : 0), x + w / 2, y];   // 名牌加上頭上的工作泡泡
-    const show = !hit(r);
-    if (show) kept.push(r);
+    const parts = [[sz, 0], [bu, s.bubble], [wz, wt]].filter(p => p[0]), x = (_v.x + 1) / 2 * cw, y = (1 - _v.y) / 2 * ch;
+    // 每一層各佔自己的寬度（名牌、泡泡、「等」由下往上疊，間距照 CSS 實際的算）。office-capacity：以前整疊用最寬那層的寬度，
+    // Atlas 頭上有「等你回覆」時框的下角比名牌寬一截，樓層加寬後畫面縮小，就把旁邊老闆的名牌擠掉了
+    let top = y; const rs = parts.map(([z, el]) => { top -= el ? gapBelow(el) : 0; const r = [x - z[0] / 2, top - z[1], x + z[0] / 2, top]; top -= z[1]; return r; });
+    if (s.peek) { if (!hid) kept.push(...rs); continue; }
+    const show = !rs.some(hit);   // 卡住的人排第 0（R1 #2）：跟老闆、Atlas 同一級，只會讓給同一級的人（手機上擠在一起時）
+    if (show) kept.push(...rs);
     if (show === hid) s.tagEl.classList.toggle("hid", !show);
   }
+  const noDept = labelRenderer.domElement.closest(".stage")?.classList.contains("no-dept");
   for (const t of ROOM_TAGS) {
-    const hid = t.wrap.classList.contains("hid"), sz = size(t.el, hid);
+    if (noDept) break;   // 地點名牌關著：全部都不佔位置，不擋別人
+    const hid = t.wrap.classList.contains("hid");
+    if (t.island && !(mode2d || camera.zoom > 1.4)) { if (!hid) t.wrap.classList.add("hid"); continue; }   // 桌島標籤只在 2D 或拉近時出現；房間門牌照舊（plan §2.4、B1 N6）
+    const sz = size(t.el, hid);
     if (!sz) continue;
     t.o.getWorldPosition(_v).project(camera);
     const x = (_v.x + 1) / 2 * cw, y = (1 - _v.y) / 2 * ch, r = [x - sz[0] / 2, y - sz[1] / 2, x + sz[0] / 2, y + sz[1] / 2];
@@ -1655,85 +2072,252 @@ function declutter() {
   declutterN++;
 }
 
-// ---------- 會議（/api/meeting，meeting.mjs 寫的 meeting/ 加上帳本）：面板只能看；大螢幕在發言交件後才多一行 ----------
-// 誰坐進會議室：他的 M1-<id> 還在 sent（發言中）；交件（submitted）就回座位。員工主持時，主持人在會議進行中（還沒寫計畫）也在會議室
-let MEETING = null;
-const DEMO_MEETING = (() => {
-  const L = (who, role, text, total) => ({ ts: new Date().toISOString(), who, role, text, tokens: { total }, tokens_source: "session" });
-  return { run_id: "demo-meeting", goal: "兩週內上線候補名單頁", host: "atlas", status: "進行中",
-    people: [{ id: "qa", speaking: false }, { id: "design", speaking: false }, { id: "mkt", speaking: true }],
-    lines: [L("atlas", "開場", "兩週內上線候補名單頁。找 Kim 測試、Ivy 視覺、Noah 文案；一輪、同時發言。", 21403),
-      L("qa", "發言", "我負責：上線前的測試清單\n我不做：寫程式\n我需要先拿到：design 的 home-visual.png\n我交出去的東西：test-plan.md\n風險：視覺晚交 → 測試延後 → 先測流程\n大小：小\n依據：README.md", 61230),
-      L("design", "發言", "我負責：首頁視覺\n我不做：文案\n我需要先拿到：mkt 的 headline.md\n我交出去的東西：home-visual.png\n風險：文案改版 → 重畫 → 留文字區塊\n大小：中\n依據：README.md", 58810)],
-    plan: null };
-})();
+// ---------- 會議（meeting-ui）：會議室畫面在 meeting-ui.mjs；這裡管 3D：入座、頭上標籤、大螢幕、頂部膠囊、拉近鏡頭 ----------
+// 3D 只看「最新一場召集中或進行中」的會議（/api/meeting/live，B1 H6、J2 R17）。這兩個狀態時，與會者都坐在會議室（3a），
+// 主持人（總經理、你或員工）站在大螢幕旁的 meetHost；到待批准或結束才回座位。
+// 頭上（R18）：召集中 → 「等開會」；進行中：M1-<id> 是 sent → 「發言中」，其他 → 「開會中」；員工主持 → 「主持」
+var MEETING = null, MEETING_PENDING = null, MEETING_GO = null, stkQ = [], stkHold = false, MEET_LIST = [];   /* stkQ：還沒按掉的卡住通知（★3），renderCap 也會讀 */   // MEETING_GO：開工中（或剛完成 10 分鐘內）的那場（★1）
 const meetingSeat = {};   // 人 → 會議座位編號
-const inMeeting = id => !!MEETING && (MEETING.people.some(p => p.id === id && p.speaking) || (MEETING.status === "進行中" && MEETING.host === id && !!AGENTS[id]?.type));
+const MEET_SPOTS = [...MEET_SEATS.map((_, i) => "meetSeat" + i), ...MEET_STAND.map((_, i) => "meetStand" + i), ...MEET_OUT.map((_, i) => "meetOut" + i)];
+var meetingHome = {};   // 人 → 開會時他「家」在哪（meetSeatN 或 meetHost）；moveTo("home") 會改走這裡
+// 召集中超過 2 小時還沒開會（審查 B4 P2，總經理 定、老闆 可改）：大家先回座位；會議還是召集中，可以開會或結束
+const gatherStale = m => !!m?.stale;   // 2 小時的判斷在 server（meeting.mjs 的 GATHER_MAX_MIN，前後端同一個數字；審查 B5 Q1）
+const meetActive = () => (MEETING?.status === "召集中" && !gatherStale(MEETING)) || MEETING?.status === "進行中" || MEETING?.status === "等你意見";   // 等你意見：大家留在會議室等老闆（v2）
+const inMeeting = id => meetActive() && (MEETING.people.some(p => p.id === id) || MEETING.host === id);
 const MEET_LINES = () => (MEETING?.lines || []);
-// 會議室大螢幕：canvas 貼圖，transcript 有新的一行才重畫（不做逐字打字）
+// 會議室大螢幕：canvas 貼圖，transcript 有新的一行才重畫（不做逐字打字）；點大螢幕也打開會議室畫面
 const meetScreen = (() => {
   const r = PLAN.rooms.find(x => x.kind === "meet"), cv = document.createElement("canvas"); cv.width = 1056; cv.height = 336;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.4), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.4 }));
-  m.position.set(MEET.cx, 1.6, r.z0 + 0.22); scene.add(m);   // 後牆（北牆）的大螢幕，面向會議桌
+  m.position.set(MEET.cx, 1.6, r.z0 + 0.22); scene.add(m); MEET_HIT.push(m);   // 後牆（北牆）的大螢幕，面向會議桌
   return { cv, tex, r, n: -1 };
 })();
 function drawMeetScreen() {
-  const lines = MEET_LINES(), key = lines.length + (MEETING?.status || "");
+  const lines = MEET_LINES(), key = lines.length + (MEETING?.run_id || "") + (MEETING?.status || "") + (MEETING?.title || "");
   if (meetScreen.n === key) return; meetScreen.n = key;
   const c = meetScreen.cv.getContext("2d"), W = meetScreen.cv.width, H = meetScreen.cv.height;
   c.fillStyle = "#0b1220"; c.fillRect(0, 0, W, H);
   c.font = `700 30px ${FONT}`; c.fillStyle = "#e8eef7";
-  c.fillText(MEETING ? `${short(MEETING.goal, 26)} · ${MEETING.status}` : "會議室（目前沒有會議）", 24, 46);
+  meetScreen.text = MEETING ? `${short(MEETING.title || MEETING.goal, 26)} · ${MEETING.status}` : "會議室（目前沒有會議）";
+  c.fillText(meetScreen.text, 24, 46);
   c.font = `500 24px ${FONT}`;
   lines.slice(-6).forEach((l, i) => {
-    const y = 92 + i * 40, name = whoName(l.who) || l.who;
+    const y = 92 + i * 40, name = l.who === "owner" ? "你" : whoName(l.who) || l.who;
     c.fillStyle = AGENTS[l.who]?.color || "#9aa5b1"; c.fillRect(24, y - 20, 8, 26);
-    c.fillStyle = "#cbd5e1"; c.fillText(`${name}（${l.role}）`, 42, y);
+    c.fillStyle = "#cbd5e1"; c.fillText(`${name}（${l.role === "整理" ? "結論" : l.role}）`, 42, y);
     c.fillStyle = "#e8eef7"; c.fillText(short(String(l.text).replace(/\s+/g, " "), 30), 260, y);
-    c.fillStyle = "#86efac"; c.textAlign = "right"; c.fillText(l.tokens?.total == null ? "—" : `${(l.tokens.total / 1000).toFixed(1)}K`, W - 24, y); c.textAlign = "left";
+    c.fillStyle = "#86efac"; c.textAlign = "right"; const tk = l.tk !== undefined ? l.tk : l.tokens?.total; c.fillText(tk == null ? "—" : `${(tk / 1000).toFixed(1)}K`, W - 24, y); c.textAlign = "left";
   });
   meetScreen.tex.needsUpdate = true;
 }
-const roleCls = { 開場: "open", 發言: "say", 追問: "ask", 整理: "sum", 老闆: "boss" };
-function renderMeet() {
-  const el = document.getElementById("meetBody");
-  if (!MEETING) { el.innerHTML = `<p>目前沒有會議。跟 ${GM} 說「開會：<目標>」就會開一場（可以指定誰主持）。</p>`; return; }
-  const M = MEETING, total = M.lines.reduce((n, l) => n + (l.tokens?.total || 0), 0);
-  const ppl = M.people.map(p => `${esc(whoName(p.id))}${p.speaking ? "（發言中）" : p.state === "submitted" || p.state === "accepted" ? "（已發言）" : ""}`).join("、");
-  const plan = M.plan ? `<div><h4>計畫${M.plan.approved ? "（已批准）" : `（等你批准：在對話裡跟 ${GM} 說）`}</h4><ul>${M.plan.tasks.map(t => {
-    const n = M.plan.next, st = n.done.some(x => x.id === t.id) ? "✓ 完成" : n.running.some(x => x.id === t.id) ? "進行中" : n.stuck.some(x => x.id === t.id) ? "卡住" : n.ready.some(x => x.id === t.id) ? "可以派" : t.depends_on.length ? `等 ${t.depends_on.join("、")}` : "等批准";
-    return `<li><b>${esc(t.id)}</b> ${esc(t.title)} · ${esc(whoName(t.owner))} · <span class="k">${esc(st)}</span></li>`; }).join("")}</ul></div>` : "";
-  el.innerHTML = `<div><h4>目標</h4>${esc(M.goal)}</div><div><h4>主持人 · 狀態</h4>${esc(M.host === "owner" ? "你" : whoName(M.host))} · ${esc(M.status)}</div><div><h4>參與者</h4>${ppl}</div>
-    <div><h4>紀錄 · ${M.lines.length} 行 · ${total.toLocaleString()} tokens</h4><ol class="meet-lines">${M.lines.map(l => `<li class="${roleCls[l.role] || ""}"><b>${esc(l.who === "owner" ? "你" : whoName(l.who))}</b> <span class="k">${esc(l.role)} · ${l.tokens?.total == null ? "—" : l.tokens.total.toLocaleString() + " tokens"}${l.check && l.check !== "ok" ? " · " + esc(l.check) : ""}</span><div>${esc(l.text).replace(/\n/g, "<br>")}</div></li>`).join("")}</ol></div>${plan}`;
+// 瞬間放到某個點（重新整理頁面時：已經在開會的人直接在會議室，不再走一次；J2 §3）
+function place(id, where) {
+  const s = state[id], [x, z, ry] = SPOT[where];
+  s.root.position.set(x, 0, z); s.root.rotation.y = ry ?? 0; s.target = { x, z, ry }; s.moving = false; s.wp = null; play(s, "idle");
 }
+let meetFirst = true;
 function applyMeeting() {
+  if (!state.atlas) return;   // 人物還沒載入完：等下一次（不然「重新整理直接在會議室」那一次會被用掉）
+  const want = {};
+  if (meetActive()) {
+    const host = MEETING.host;
+    if (state[host] && !(DEMO && (host === "atlas" || host === "owner"))) want[host] = "meetHost";   // 示範模式：總經理和你由示範劇本控制（他會去老闆辦公室講話）
+    for (const p of MEETING.people) if (p.id !== host && state[p.id]) {
+      if (meetingSeat[p.id] === undefined) { const used = new Set(Object.values(meetingSeat)); meetingSeat[p.id] = MEET_SPOTS.findIndex((_, i) => !used.has(i)); }
+      want[p.id] = MEET_SPOTS[meetingSeat[p.id]] ?? MEET_SPOTS.at(-1);   // 先坐 6 張椅子，第 7 位起站外圈，第 21 位起站門外；共 ≥ 辦公室上限
+    }
+  }
+  for (const id of Object.keys(meetingHome)) if (!want[id]) {   // 會議到待批准或結束了：回座位
+    delete meetingHome[id]; delete meetingSeat[id];
+    const s = state[id]; if (s && !s.chat) moveTo(id, "home");
+  }
+  for (const [id, k] of Object.entries(want)) {
+    meetingHome[id] = k;
+    const s = state[id];
+    if (s.chat) continue;
+    if (meetFirst) place(id, k); else if (!atSpot(s, SPOT[k][0], SPOT[k][1])) moveTo(id, k);
+  }
+  for (const k of Object.keys(meetingSeat)) if (!want[k]) delete meetingSeat[k];
+  meetFirst = false;
   for (const id of staff) {
-    const s = state[id]; if (!s) continue;
-    if (inMeeting(id)) {
-      if (meetingSeat[id] === undefined) { const used = new Set(Object.values(meetingSeat)); meetingSeat[id] = [0, 1, 2, 3, 4, 5].find(i => !used.has(i)) ?? 0; }
-      const k = "meetSeat" + meetingSeat[id];
-      if (!atSpot(s, SPOT[k][0], SPOT[k][1])) moveTo(id, k);
-    } else if (meetingSeat[id] !== undefined) { delete meetingSeat[id]; if (!s.chat) moveTo(id, "home"); }   // 交件了：回座位
+    const mt = document.querySelector(`.tag[data-id="${id}"] .mt`);
+    if (!mt) continue;
+    const p = MEETING?.people.find(x => x.id === id), on = !!want[id];
+    const tagEl = mt.closest(".tag"); if (tagEl.classList.contains("inmeet") !== on) { tagEl.classList.toggle("inmeet", on); tagSize.delete(state[id].pl); }   // 名牌寬度變了：讓位要重量
+    mt.hidden = !on;
+    const mtx = !on ? "" : id === MEETING.host ? "主持" : MEETING.status === "召集中" ? "等開會" : MEETING.status === "等你意見" ? "等你意見" : p?.speaking ? "發言中" : "開會中";
+    if (mt.textContent !== mtx) { mt.textContent = mtx; tagSize.delete(state[id].pl); }
+    mt.classList.toggle("speak", on && MEETING.status === "進行中" && !!p?.speaking);
+    mt.classList.toggle("wait", on && MEETING.status === "召集中");
   }
   drawMeetScreen();
-  if (!document.getElementById("meetPanel").hidden) renderMeet();
+  renderCap();
+  applyCam();
+  renderOffice();   // 進出會議時，頭上的工作泡泡要馬上藏起來或顯示回來
+}
+// 頂部膠囊（R20）：進行中的那場；沒有的話，最新一場待批准的。點了打開那場
+// ★1（crewloft-learnings-J2 §72）：開工中顯示「完成 x／N・約剩 y」；全部完成顯示「完成」，10 分鐘後消失。數字都是 server 的 progress
+const DONE_SHOW_MIN = 10;
+const goMeeting = list => list.find(m => m.progress && (m.status === "開工中" || m.status === "完成" && m.progress.done_at && Date.now() - Date.parse(m.progress.done_at) < DONE_SHOW_MIN * 60000)) || null;   // 清單新的在前：最新一場開工中或剛完成的
+const fmtMin = n => n < 60 ? `${n} 分` : `${(n / 60).toFixed(1).replace(/\.0$/, "")} 小時`;
+// R1 定稿 B：[色段] 標題 2／5・約剩 1.6 小時；有沒估的加「＋?」；有卡住的不寫剩餘時間（算不準），改寫「n 件等你看」「n 件調整中」；完成 → 綠字「完成」
+// 「等你看」只算要老闆拍板的（blocked），其他（退件、交件或傳送沒成功、逾時）是部門或總經理在處理 →「調整中」（老闆 2026-11-10，審查 B4 N4）
+// 三段：等你看・調整中・<總經理> 處理中，0 件的不寫（審查 B1 Q2：跟色段、通知、面板同一套分類）
+const stuckN = g => ["b", "f", "j"].map(k => g.stuck.filter(x => x.k === k).length)   /* k 是 server 給的分類（meeting.mjs 的 stuckKind，只有那一份；審查 B2 N1） */, STUCK_TXT = ["等你看", "調整中", `${GM} 處理中`];
+const nJian = (k, t) => `${k} 件${/^[A-Za-z0-9]/.test(t) ? " " : ""}${t}`;   // 「1 件 Atlas 處理中」：英文名字前空一格，中文不空
+function goHtml(m) {
+  const g = m.progress, seg = `<span class="seg" aria-hidden="true">${(g.tasks || []).map(t => `<s class="${esc(t.s)}" title="${esc(t.id)}"></s>`).join("")}</span>`;
+  const n = m.status === "完成" ? '<em class="ok">完成</em>'
+    : `${g.done}／${g.total}・` + (g.stuck.length ? stuckN(g).map((k, i) => k ? `<em${i ? "" : ' class="bad"'}>${esc(nJian(k, STUCK_TXT[i]))}</em>` : "").filter(Boolean).join("・")
+      : g.left_min ? `約剩 ${fmtMin(g.left_min)}${g.unestimated ? `<sup title="${g.unestimated} 件沒有估時間，沒算進去">＋?</sup>` : ""}` : "沒有估時間");
+  return `${seg}<b>${esc(short(m.title || m.goal, 24))}</b><span class="n">${n}</span>`;
+}
+const goLabel = m => { const g = m.progress; return m.status === "完成" ? "完成" : `完成 ${g.done}／${g.total}` + (g.stuck.length ? stuckN(g).map((k, i) => k ? `，${nJian(k, STUCK_TXT[i])}` : "").join("") : g.left_min ? `，約剩 ${fmtMin(g.left_min)}${g.unestimated ? `（${g.unestimated} 件沒有估時間）` : ""}` : ""); };
+function renderCap() {
+  const m = MEETING || MEETING_PENDING || MEETING_GO, cap = document.getElementById("mtgCap"), go = document.getElementById("mtgCapGo");
+  cap.hidden = !m;   // ponytail: 卡住的任務一定屬於某場開工中的會議 → 一定有膠囊可以掛通知；R1 的「沒有膠囊時放原位」走不到，沒做
+  const fade = m && m === MEETING_GO && m.status === "完成" ? DONE_SHOW_MIN * 60000 - (Date.now() - Date.parse(m.progress.done_at)) : Infinity;
+  cap.style.opacity = fade < 60000 && !stkQ.length ? String(Math.max(0, 0.55 * fade / 60000)) : "";   // 完成的最後 1 分鐘淡出（.55 → 0）
+  if (!m) return;
+  const ids = (m.people || []).map(p => p.id).filter(id => id !== m.host);
+  const waited = m.status === "召集中" ? Math.floor((Date.now() - Date.parse(m.created_at)) / 60000) : 0, late = waited >= 30;   // J2 R5'b：召集中超過 30 分鐘
+  const st = gatherStale(m) ? "召集中・已等超過 2 小時" : late ? `召集中・等 ${GM} ${waited} 分` : m === MEETING_GO ? goLabel(m) : m.status, n = m.people_count ?? ((m.people?.length || 0) + (m.host !== "owner" && !(m.people || []).some(p => p.id === m.host) ? 1 : 0));
+  go.style.setProperty("--c", m.status === "待批准" || m.status === "等你意見" ? "#d64545" : late ? "var(--warn)" : m.status === "召集中" ? "var(--muted)" : "var(--ok)");
+  go.classList.toggle("late", late);
+  const avs = ids.slice(0, 3).map(id => `<span class="mav" style="--a:${esc(AGENTS[id]?.color || "#6b7280")}">${esc(AGENTS[id]?.m || "?")}</span>`).join("") + (ids.length > 3 ? `<span class="mav more">+${ids.length - 3}</span>` : "");
+  go.innerHTML = m === MEETING_GO ? goHtml(m) : `<i></i><span class="k">${esc(st)}</span><b>${esc(short(m.title || m.goal, 24))}</b><span class="who">${avs}</span><span class="n">${n} 人</span>`;
+  go.dataset.run = m.run_id;
+  go.setAttribute("aria-label", `打開會議：${m.title || m.goal}（${st}）`);
+  const cam = document.getElementById("mtgCapCam");
+  cam.hidden = !MEETING || !meetActive();
+  cam.textContent = camMine ? "回全景" : "看會議室";
+}
+// 待批准的會議：主持人頭上亮「等你批准計畫」（審查 B2 P2）。/api/meetings 沒給 host：每場讀一次 /api/meeting 記下來；host 是你（owner）就不亮
+const meetList = () => (DEMO ? MEETUI?.demoMeetings() : MEET_LIST) || [];
+var PEND_HOST = new Map();
+function planRunOf(id) {
+  if (!id || id === "owner" || meetOf(id)) return null;   // 正在開另一場（坐在會議室）：先顯示開會，不在會議室裡多一顆泡泡擋與會者；header 照樣算
+  for (const m of meetList()) if (m.status === "待批准" && (m.host ?? PEND_HOST.get(m.run_id)) === id) return m.run_id;
+  return null;
+}
+const PEND_ASKING = new Set();
+// 不 await（輪詢不等它）、5 秒逾時、同一場同時只查一次；拿到 host 才記，沒拿到（剛建好、錯誤）下次輪詢再查（審查 B3 R2）
+function pendHosts(list) {
+  for (const m of list) if (m.status === "待批准" && !PEND_HOST.has(m.run_id) && !PEND_ASKING.has(m.run_id)) {
+    PEND_ASKING.add(m.run_id);
+    fetch(`/api/meeting?run=${encodeURIComponent(m.run_id)}`, { cache: "no-store", signal: AbortSignal.timeout(5000) }).then(r => r.json())
+      .then(v => { if (v?.host) { PEND_HOST.set(m.run_id, v.host); if (state.atlas) renderOffice(); } }).catch(() => {}).finally(() => PEND_ASKING.delete(m.run_id));
+  }
 }
 async function pollMeeting() {
-  if (DEMO) MEETING = DEMO_MEETING;
-  else try { MEETING = await (await fetch("/api/meeting")).json(); } catch {}
+  if (DEMO) { const all = [...MEETUI.demoMeetings()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); MEETING = all.find(m => m.status === "進行中" || m.status === "等你意見") || all.find(m => m.status === "召集中") || null; /* 跟 server 的 liveMeeting 一樣：進行中優先 */ const p = all.find(m => m.status === "待批准"); MEETING_PENDING = p ? { ...p, people_count: p.people.length } : null; }
+  else {
+    try { MEETING = await (await fetch("/api/meeting/live", { cache: "no-store" })).json(); } catch {}
+    try { const list = await (await fetch("/api/meetings", { cache: "no-store" })).json(); MEETING_PENDING = list.find(m => m.status === "待批准") || null; MEETING_GO = goMeeting(list); MEET_LIST = list; pendHosts(list); notifyStuck(list); R2?.refresh(); } catch {}
+  }
   applyMeeting();
 }
 setInterval(pollMeeting, 3000);
-function openMeet() { closeCard(); document.getElementById("shelf").hidden = true; document.getElementById("meetPanel").hidden = false; renderMeet(); pollMeeting(); }
-document.getElementById("meetBtn").onclick = openMeet;
-document.getElementById("meetClose").onclick = () => { document.getElementById("meetPanel").hidden = true; };
-addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("meetPanel").hidden = true; });
+// ★3（§74）：開工中的會議有任務卡住（server 的 STUCK 那一組：blocked、rejected…）→ 跳 toast，點了打開那場。
+// 同一件（run／任務）在這台瀏覽器只跳一次：記在 localStorage，重新整理也不再跳；讀不到 localStorage 就只記在這一頁
+// 卡住通知（R1 定稿 B）：獨立元件，掛在膠囊下面，一直留到按「打開會議」或 ×；按了才記成看過（localStorage，這台瀏覽器）。
+// 好幾件時只顯示最新一件＋「還有 n 件」，按 × 換下一件。已經不卡的從佇列拿掉。cancelled 由 server 排除（B2）。
+// 正向語彙（老闆 2026-11-09：「我不喜歡卡住這個詞」「多用正向語彙」）：blocked 等你拍板、rejected 再調整一下，
+// 其他（交件或傳送沒成功、沒有證據）「<總經理> 處理中」：沒有東西會自動重送，是總經理要出手（老闆 2026-11-10，審查 B4 N3）
+const STUCK_KEY = "mtg-stuck-seen", STUCK_WORD = { blocked: "等你拍板", rejected: "再調整一下", transport_failed: n => `等你重開 ${n} 的 session`, caller_timeout: n => `等你看一下 ${n} 的進度` };   // 其他都是「<總經理> 處理中」，跟膠囊同一類（審查 B1 Q2、B2 F1）
+var stuckSeen = null;
+const stkKey = x => `${x.run}/${x.id}`;
+function notifyStuck(list) {
+  if (document.hidden) return;   // 背景分頁：先不顯示，切回前景再補（審查 B1 F1）
+  if (!stuckSeen) { stuckSeen = new Set(); try { for (const k of JSON.parse(localStorage.getItem(STUCK_KEY) || "[]")) stuckSeen.add(k); } catch {} }
+  const now = list.filter(m => m.status === "開工中").flatMap(m => (m.progress?.stuck || []).map(x => ({ ...x, run: m.run_id, mtitle: m.title }))), live = new Set(now.map(stkKey));
+  stkQ = stkQ.filter(x => live.has(stkKey(x)));
+  for (const x of now) if (!stuckSeen.has(stkKey(x)) && !stkQ.some(q => stkKey(q) === stkKey(x))) stkQ.push(x);
+  stkQ.sort((a, b) => String(b.at).localeCompare(String(a.at)));   // 新的在前
+  renderStk();
+}
+function renderStk() {
+  const el = document.getElementById("stk"), x = stkQ[0];
+  el.hidden = !x || stkHold;   // 「等你 N 件」清單打開時先收起（同一件事不要出現兩次；R2 ③）
+  if (x) {
+    const who = AGENTS[x.owner]?.name || x.owner, w = STUCK_WORD[x.state] || `${GM} 處理中`;
+    document.getElementById("stkT").textContent = typeof w === "function" ? `${w(who)}（${x.id}）` : `${who} 的 ${x.id} ${w}`;   // 字裡已經有名字的：「等你重開 Kim 的 session（T6）」
+    document.getElementById("stkS").textContent = `${x.reason || x.title || "還沒寫原因"}・${x.mtitle}`;
+    const more = document.getElementById("stkMore"); more.hidden = stkQ.length < 2; more.textContent = `還有 ${stkQ.length - 1} 件`;
+  }
+  renderCap();
+}
+function stkDone(open) {
+  const x = stkQ.shift(); if (!x) return;
+  stuckSeen.add(stkKey(x)); try { localStorage.setItem(STUCK_KEY, JSON.stringify([...stuckSeen].slice(-300))); } catch {}
+  renderStk();
+  if (open) openMeet(x.run);
+}
+document.getElementById("stkGo").onclick = () => stkDone(true);
+document.getElementById("stkX").onclick = () => stkDone(false);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !DEMO) pollMeeting(); });   // 切回前景：馬上補跳背景時沒跳的
 
+// ---------- 開會時拉近會議室（老闆：「A＋拉近鏡頭」；參考圖 1 的近景） ----------
+// 角度不變（正交等角），只移 target 和 zoom：會議室佔畫面寬度 60%（窄螢幕 92%），高度不超過 80%。
+// 自動：面板關著、有進行中的會議、老闆 最近 10 秒沒動鏡頭、不在選座位 → 拉近；會議到待批准或結束、鏡頭還停在拉近的位置 → 拉回原本的視角。
+// 老闆 自己拖曳或滾輪 → 這場會議不再自動拉近或拉回，鏡頭交給他；膠囊上的「看會議室／回全景」可以手動切換。
+const MEET_ZOOM_AUTO = true;   // false：只在按膠囊的「看會議室」時才拉近（要改成這樣，只改這一行）
+const CAM_MS = 600;
+var camSaved = null, camAnim = null, camMine = false, camUserRun = null, camUserAt = 0;   // var：setMode、render loop 可能比這一段先跑
+const camNow = () => ({ t: controls.target.clone(), p: camera.position.clone(), z: camera.zoom });
+function camMeetGoal() {
+  const r = PLAN.rooms.find(x => x.kind === "meet"), t = new THREE.Vector3(MEET.cx, 0, (r.z0 + r.z1) / 2), p = t.clone().add(camera.position.clone().sub(controls.target));
+  const cam = camera.clone(); cam.position.copy(p); cam.zoom = 1; cam.lookAt(t); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const x of [r.x0 - 0.5, r.x1 + 0.5]) for (const z of [r.z0, r.z1 + 0.5]) for (const y of [0, 2.6]) { const v = new THREE.Vector3(x, y, z).project(cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+  const fill = innerWidth < 600 ? 0.92 : 0.6;
+  return { t, p, z: Math.max(1, Math.min(2 * fill / (x1 - x0), 2 * 0.8 / (y1 - y0))) };
+}
+function camTo(goal) { camAnim = { t0: performance.now(), from: camNow(), to: goal }; }
+function stepCam() {
+  if (!camAnim) return;
+  const k = Math.min(1, (performance.now() - camAnim.t0) / CAM_MS), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2, { from: a, to: b } = camAnim;
+  controls.target.lerpVectors(a.t, b.t, e); camera.position.lerpVectors(a.p, b.p, e); camera.zoom = a.z + (b.z - a.z) * e; camera.updateProjectionMatrix();
+  if (k >= 1) camAnim = null;
+}
+function camIn() { if (!camMine) camSaved = camNow(); camMine = true; camTo(camMeetGoal()); renderCap(); }
+function camOut() { if (camSaved) camTo(camSaved); camSaved = null; camMine = false; renderCap(); }
+function camForget() { camSaved = null; camMine = false; camAnim = null; }
+function applyCam() {
+  const picking = document.querySelector(".stage")?.classList.contains("picking");
+  if (!MEETING || !meetActive()) { if (camMine && !picking) camOut(); return; }   // 沒有會議，或召集超過 2 小時（大家回座位了）
+  if (!MEET_ZOOM_AUTO || camMine || picking || MEETUI?.isOpen() || camUserRun === MEETING.run_id || Date.now() - camUserAt < 10000) return;
+  camIn();
+}
+controls.addEventListener("start", () => {   // 老闆 自己動了鏡頭：交給他
+  camUserAt = Date.now(); camAnim = null;
+  if (camMine || MEETING) { camUserRun = MEETING?.run_id ?? camUserRun; camMine = false; camSaved = null; renderCap(); }
+});
+addEventListener("office-camera-restored", () => applyCam());   // 選座位結束、hire-ui 還原視角之後再看一次（B1 H8）
+document.getElementById("mtgCapGo").onclick = e => openMeet(e.currentTarget.dataset.run);
+document.getElementById("mtgCapCam").onclick = () => { if (camMine) { camUserRun = MEETING?.run_id ?? null; camOut(); } else { camUserRun = null; camIn(); } };
+
+// 會議室畫面（meeting-ui.mjs）：工具列的「會議」、點會議室、點大螢幕、點膠囊都打開同一個（R1）
+var MEETUI = null;   // var：closeCard 可能比這一段先跑
+var R2 = null;   // 交件預覽、任務卡、等你 N 件、總覽（r2-ui.mjs）；var：pollOffice 可能比 initR2 先跑
+Object.assign(window.office, { meetScreenText: () => meetScreen.text, meetingHome: () => ({ ...meetingHome }), MEETING: () => MEETING });   // e2e 用
+function openMeet(runId) { closeCard(); document.getElementById("shelf").hidden = true; MEETUI.open(runId || MEETING?.run_id); }
+document.getElementById("meetBtn").onclick = () => openMeet();
 const cast = DEMO ? Object.keys(AGENTS) : ["atlas", "owner", ...staff];
 const loadChar = name => (loadChar[name] ??= loader.loadAsync(CHARS + name + ".glb"));
 // 招人畫面（hire-ui.mjs）：＋招人、S1–S4、換座位、成功彈窗。OFFICE_READONLY=1（server 不給 token）或 ?demo 時不出現
 const HIRE = initHire({ stage: document.querySelector(".stage"), camera, controls, scene, AGENTS, state, PLAN, loadChar, moveTo, hasWork, GM, DEMO, closeCard, teamDirty: () => teamDirty });
+// 會議室的名單照 team.json 的順序（部門、再來是部門裡的人）；staff 本身是照座位排的（辦公室在前），不能直接用（T2）
+const teamPos = new Map(TEAM.flatMap((d, di) => (Array.isArray(d.people) ? d.people : []).map((p, pi) => [p?.id, di * 1000 + pi])));
+const byTeam = [...staff].sort((a, b) => (teamPos.get(a) ?? 1e9) - (teamPos.get(b) ?? 1e9));
+MEETUI = initMeeting({ AGENTS, GM, DEMO, staff: byTeam.map(id => ({ id, name: AGENTS[id].name, dept: AGENTS[id].role, title: AGENTS[id].title })),
+  hasSession: id => DEMO || !!INFO.people[id]?.session, startHire: () => HIRE.startHire?.(), onChange: () => applyMeeting(),
+  onSent: () => { camUserRun = null; camIn(); pollMeeting(); }, openTask: (run, id) => R2?.openTask(run, id),
+  seated: () => { const ids = Object.keys(meetingHome); return { total: ids.length, n: ids.filter(id => { const s = state[id], p = SPOT[meetingHome[id]]; return s && p && !s.moving && Math.hypot(s.root.position.x - p[0], s.root.position.z - p[1]) < 0.3; }).length }; } });   // 開始會議按鈕：到齊時變綠   // 按下召集：鏡頭拉近、馬上讀一次會議（大家 1 秒內出發；J2 R5'）
+R2 = initR2({ AGENTS, GM, DEMO, stage: document.querySelector(".stage"), header: document.querySelector("header .live"), fmtDay,
+  getInfo: () => INFO, getMeetings: () => DEMO ? MEETUI.demoMeetings() : MEET_LIST, openMeet: run => openMeet(run), openCard, focusPerson, staff: () => staff,
+  holdStk: on => { stkHold = on; renderStk(); }, onTask: () => { closeCard(); document.getElementById("shelf").hidden = true; } });
 Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].head && loadChar(AGENTS[id].head)])))
   .then(models => {
     cast.forEach((id, i) => makeAgent(id, models[i][0], models[i][1]));
@@ -1747,6 +2331,89 @@ Promise.all(cast.map(id => Promise.all([loadChar(AGENTS[id].model), AGENTS[id].h
     document.getElementById("loading").textContent = "3D 載入失敗：three.js 需要網路連線到 cdn.jsdelivr.net";
   });
 
+/* ---------- 背景音樂：dashboard/assets/music（CC0，見 LICENSE-music.txt）。預設關；記住開關與音量 ---------- */
+// 狀態：off 關／playing 播放中／waiting 上次是開，等使用者第一次互動（瀏覽器擋自動播放）／failed 都播不了
+// 播放清單由 server 的 /api/music 決定（本機才有的第 3 首存在時才會列出）；拿不到就用 repo 裡的兩首
+let MUSIC = [{ url: "/assets/music/holizna-poor-but-happy.mp3", type: "audio/mpeg" }, { url: "/assets/music/omfgdude-lofi-hip-hop-loop.ogg", type: 'audio/ogg; codecs="vorbis"' }];
+const music = { audio: new Audio(), list: [], i: 0, state: "off", want: false, netFails: 0, bad: new Set() };   // bad：解不了而拿掉的曲目   // want：使用者要聽（還沒真的播起來也算）
+const mPlay = document.getElementById("mPlay"), mVol = document.getElementById("mVol");
+music.audio.preload = "none";   // 沒按播放就不下載
+const musicList = () => MUSIC.filter(t => music.audio.canPlayType(t.type) && !music.bad.has(t.url)).map(t => t.url);
+// 頁面載入時先拿清單（很小），按播放時才能在同一個 click 裡直接 play()（Safari 不允許等 fetch 之後才播）
+fetch("/api/music").then(r => r.ok ? r.json() : null).then(d => {
+  const ok = Array.isArray(d?.tracks) && d.tracks.length && d.tracks.every(t => typeof t?.url === "string" && t.url.startsWith("/assets/music/") && typeof t.type === "string");
+  if (!ok) return;
+  MUSIC = d.tracks;
+  // 清單晚回來、使用者已經先開始聽（用的是預設兩首）：換成新清單，目前這首繼續播，下一首起照新清單（N3）
+  if (music.list.length) {
+    const cur = music.list[music.i];
+    music.list = musicList();
+    const i = music.list.indexOf(cur);
+    music.i = i >= 0 ? i : 0;
+    music.audio.loop = music.list.length === 1;
+  }
+}).catch(() => {});
+function musicPrefs() {
+  try {
+    const d = JSON.parse(localStorage.getItem("office-music"));
+    return { on: d?.on === true, vol: typeof d?.vol === "number" && d.vol >= 0 && d.vol <= 100 ? d.vol : 40 };
+  } catch { return { on: false, vol: 40 }; }
+}
+function musicSave() { try { localStorage.setItem("office-music", JSON.stringify({ on: music.state === "playing" || music.state === "waiting", vol: +mVol.value })); } catch {} }
+function musicRender() {
+  const [text, pressed] = { off: ["♪ 音樂：關", false], playing: ["❚❚ 播放中", true], waiting: ["♪ 點任一處開始播放", true], failed: ["♪ 無法播放", false] }[music.state];
+  mPlay.textContent = text; mPlay.setAttribute("aria-pressed", String(pressed)); mPlay.dataset.state = music.state;
+}
+function musicTrack(i) {
+  music.i = i; music.audio.src = music.list[i];
+  music.audio.loop = music.list.length === 1;   // 只剩一首就原地循環，不重新請求
+}
+// 等第一次互動：pointerup／touchend／keydown 才有 user activation。不用 once：play 被擋就繼續等下一次
+const musicWake = e => { if (music.state === "waiting" && !e.target.closest?.("#mPlay")) musicStart(); };
+const WAKE = ["pointerup", "touchend", "keydown"];
+function musicWait(on) { for (const t of WAKE) document[on ? "addEventListener" : "removeEventListener"](t, musicWake, true); }
+function musicStart() {
+  music.want = true;
+  if (!music.list.length) music.list = musicList();
+  if (!music.list.length) { music.want = false; music.state = "failed"; musicWait(false); musicRender(); return; }
+  if (!music.audio.src) musicTrack(0);
+  music.audio.play().then(() => { if (!music.want) return; music.state = "playing"; musicWait(false); musicRender(); musicSave(); })   // 已經放棄（failed）就不要再改回播放中
+    .catch(e => { if (e?.name === "NotAllowedError") { music.state = "waiting"; musicWait(true); musicRender(); } });   // 其他錯誤交給 error 事件換下一首
+}
+mPlay.onclick = () => {
+  if (music.state === "playing") { music.want = false; music.audio.pause(); music.state = "off"; musicWait(false); musicRender(); musicSave(); }
+  else musicStart();   // off／failed：開始；waiting：按鈕本身就是互動，直接開始
+};
+mVol.oninput = () => { music.audio.volume = +mVol.value / 100; musicSave(); };
+// 下一首走 musicStart：在背景分頁被擋時會變成「等互動」，不會假裝在播
+music.audio.addEventListener("ended", () => { if (music.list.length > 1) { musicTrack((music.i + 1) % music.list.length); musicStart(); } });
+// 按鈕狀態跟著 audio 本身走：媒體鍵、AirPods、系統的「正在播放」暫停／播放也會同步（播完一首時的 pause 不算）
+music.audio.addEventListener("playing", () => {
+  music.netFails = 0; music.want = true;
+  if (music.state !== "playing") { music.state = "playing"; musicWait(false); musicRender(); musicSave(); }
+});
+music.audio.addEventListener("pause", () => {
+  if (music.audio.ended || music.state !== "playing") return;
+  music.want = false; music.state = "off"; musicRender(); musicSave();
+});
+// 讀不到或解不了：解不了（3 解碼失敗、4 格式不支援）才從清單拿掉；網路錯誤（例如 server 重啟）保留這首、換下一首
+music.audio.addEventListener("error", () => {
+  if (!music.audio.src || !music.list.length) return;
+  const code = music.audio.error?.code;
+  if (code === 3 || code === 4) music.bad.add(music.list.splice(music.i, 1)[0]);
+  else if (++music.netFails >= music.list.length) {   // 每一首都連不到：先停下來，清單保留，下次按播放再試
+    music.netFails = 0; music.want = false; music.state = "failed"; music.audio.pause(); musicWait(false); musicRender(); musicSave(); return;
+  } else music.i++;
+  if (!music.list.length) { music.want = false; music.audio.removeAttribute("src"); music.state = "failed"; musicWait(false); musicRender(); musicSave(); return; }
+  musicTrack(music.i % music.list.length);
+  if (music.want) musicStart();
+});
+{
+  const p = musicPrefs();
+  mVol.value = p.vol; music.audio.volume = p.vol / 100;
+  if (p.on) { music.state = "waiting"; musicWait(true); }
+  musicRender();
+}
 </script>
 </body>
 </html>

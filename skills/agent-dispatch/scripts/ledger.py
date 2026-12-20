@@ -3,7 +3,7 @@
 
   python3 ledger.py init   <run_dir> --objective "…" [--created-by atlas]
   python3 ledger.py update <run_dir> <task_id> <state> [--reason "…"] [--title …] [--contract task-T1.md]
-                           [--worker dev-agent] [--session-key …] [--revision-of T1] [--tier 🟡] [--artifact path ...]
+                           [--worker eng-agent] [--session-key …] [--revision-of T1] [--tier 🟡] [--artifact path ...]
   python3 ledger.py update <run_dir> --run <final_state> [--reason "…"]   # 整個 run 的結論
 
 時間一律自動寫（本機時區的 ISO 8601），不讓呼叫的人手填。欄位名稱照 SKILL.md 的帳本格式，不要改。

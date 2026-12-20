@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-export class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+export class HttpError extends Error { constructor(status, msg, extra) { super(msg); this.status = status; if (extra) this.extra = extra; } }   // extra：例如 { errors: [{ field, msg }] }，會合併進回應
 export const STALE_MS = 30_000;
 
 export function storePaths(root, teamFile = path.join(root, "team.json")) {

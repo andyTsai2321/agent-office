@@ -23,10 +23,11 @@ export function loadTasks(runsDir) {
     if (!e.isDirectory()) continue;
     const runDir = path.join(runsDir, e.name), L = readJson(path.join(runDir, "dispatch-ledger.json"));
     if (!L || !Array.isArray(L.tasks)) continue;
+    const planTitle = new Map((readJson(path.join(runDir, "meeting", "plan.json"))?.tasks || []).filter(t => t && typeof t.id === "string" && typeof t.title === "string").map(t => [t.id, t.title]));   // 帳本沒寫 title：退回會議計畫的同 id 任務名（R1 #5）
     for (const t of L.tasks) {
       if (!t || typeof t !== "object" || typeof t.task_id !== "string") continue;
       const history = (Array.isArray(t.state_history) ? t.state_history : []).filter(h => h && typeof h.to === "string").map(h => ({ to: h.to, ts: h.ts, reason: h.reason || "" }));
-      out.push({ run_id: L.run_id || e.name, run_open: !CLOSED_RUN.has(L.final_state), runDir, task_id: t.task_id, title: t.title || "", state: t.state ?? null,
+      out.push({ run_id: L.run_id || e.name, run_open: !CLOSED_RUN.has(L.final_state), runDir, task_id: t.task_id, title: t.title || planTitle.get(t.task_id) || "", state: t.state ?? null,
         reason: t.state_reason || "", worker: t.worker?.executed || t.worker?.planned || null, revision_of: t.revision_of || null, history,
         last: Math.max(...history.map(h => ms(h.ts) ?? -Infinity)),
         artifacts: (Array.isArray(t.expected_artifacts) ? t.expected_artifacts : []).map(a => a?.path).filter(p => typeof p === "string") });
@@ -37,13 +38,14 @@ export function loadTasks(runsDir) {
 
 // 頭上泡泡：卡住 > 做事中 > 等上游（會議計畫的依賴）> 等驗收；只看還沒結案的 run、14 天內有動靜的任務
 // waits：planWaits() 給這個人的 [{ task, on: [{ id, owner }] }]
+// ★2 任務卡（R1）：另外給 task_id、title、rev（修改中）、reason，畫面自己排；text 留著給資訊卡、名冊用
 export function bubbleFor(tasks, now, waits = [], gm = "Atlas") {
   const live = tasks.filter(t => t.run_open && now - t.last <= FRESH).sort((a, b) => b.last - a.last);
   const name = t => `${t.task_id}${t.title ? " " + t.title : ""}`;
   const b = live.find(t => t.state === "blocked");
-  if (b) return { kind: "blocked", text: `卡住 ${b.task_id}：${b.reason || b.title || "沒寫原因"}`, ref: `${b.run_id}/${b.task_id}` };
+  if (b) return { kind: "blocked", text: `等老闆拍板 ${b.task_id}：${b.reason || b.title || "沒寫原因"}`, ref: `${b.run_id}/${b.task_id}`, task_id: b.task_id, title: b.title, reason: b.reason };
   const w = live.find(t => OPEN.has(t.state));
-  if (w) return { kind: "work", text: (w.state === "revision_required" ? "修改 " : "") + name(w), ref: `${w.run_id}/${w.task_id}` };
+  if (w) return { kind: "work", text: (w.state === "revision_required" ? "修改 " : "") + name(w), ref: `${w.run_id}/${w.task_id}`, task_id: w.task_id, title: w.title, rev: w.state === "revision_required" };
   if (waits.length) { const w = waits[0]; return { kind: "wait", text: "等 " + w.on.map(d => `${d.id}（${d.owner}）`).join("、"), wait_on: w.on.map(d => ({ id: d.id, owner: d.owner })), ref: w.task }; }   // 畫面上把 owner id 換成名字
   const s = live.find(t => t.state === "submitted");
   if (s) return { kind: "wait", text: `等 ${gm} 驗收 ${s.task_id}`, ref: `${s.run_id}/${s.task_id}` };
@@ -51,6 +53,7 @@ export function bubbleFor(tasks, now, waits = [], gm = "Atlas") {
 }
 
 // 書架：各 run 的 artifacts/ 裡的檔案（兩層內），最新的 n 件；對到帳本的 expected_artifacts 就知道誰交的、有沒有收下
+const ASK = new Set(["blocked", "transport_failed", "caller_timeout"]);   // 要老闆出手的狀態（meeting.mjs 的 stuckKind b 同一組）
 export function shelf(runsDir, tasks, n = 20) {
   const owner = new Map();
   for (const t of tasks) for (const p of t.artifacts) owner.set(path.resolve(t.runDir, p), t);
@@ -66,7 +69,7 @@ export function shelf(runsDir, tasks, n = 20) {
   }
   return files.sort((a, b) => b.mtime - a.mtime).slice(0, n).map(f => {
     const t = owner.get(f.p);
-    return { name: path.basename(f.p), run_id: f.run_id, task_id: t?.task_id ?? null, who: t?.worker ?? null, date: new Date(f.mtime).toISOString(), accepted: !!t && DONE.has(t.state) };
+    return { name: path.basename(f.p), run_id: f.run_id, path: path.relative(path.join(runsDir, f.run_id), f.p).split(path.sep).join("/"), task_id: t?.task_id ?? null, who: t?.worker ?? null, date: new Date(f.mtime).toISOString(), accepted: !!t && DONE.has(t.state) };   // path：給交件預覽（/api/artifact）
   });
 }
 
@@ -104,5 +107,8 @@ export function officeData({ runtime, agentsDir, ids, sessions = {}, now = Date.
       collab: collab(tasks, id, now, s?.direct ?? 0),
     };
   }
-  return { now: new Date(now).toISOString(), people, shelf: shelf(runsDir, tasks) };
+  // 等你處理（R2 ③）：還沒結案的 run 裡，要老闆出手的任務（等你拍板、等你重開 session、等你看一下進度；跟會議膠囊的「等你看」同一組）
+  const ask = tasks.filter(t => t.run_open && ASK.has(t.state)).map(t => ({ run_id: path.basename(t.runDir), task_id: t.task_id, title: t.title, worker: t.worker, state: t.state, reason: t.reason, at: t.history.at(-1)?.ts || null }))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { now: new Date(now).toISOString(), people, shelf: shelf(runsDir, tasks), ask };
 }

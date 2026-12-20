@@ -24,7 +24,17 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-PUBLIC_MAX_PEOPLE = 20   # 公開版辦公室的上限（dashboard/layout.mjs 的 MAX_PEOPLE）
+def _public_max_people(default=30):
+    """公開版辦公室的上限：直接讀 dashboard/layout.mjs 的 MAX_PEOPLE，兩邊不會再各寫一個數字（office-orgchart T1-rev4、審查建議 B1）。讀不到就用 default。"""
+    try:
+        with open(os.path.join(HERE, "..", "..", "dashboard", "layout.mjs"), encoding="utf-8") as f:
+            m = re.search(r"export const MAX_PEOPLE = (\d+)", f.read())
+        return int(m.group(1)) if m else default
+    except OSError:
+        return default
+
+
+PUBLIC_MAX_PEOPLE = _public_max_people()
 
 
 class Stop(Exception):

@@ -172,13 +172,19 @@ task 欄位：
 
 | 指令 | 做什麼 |
 |---|---|
-| `open` | 議程、每人的 speak 檔、帳本記 `M1-<id>`（sent）、開場 |
+| `open` | 議程、每人的 speak 檔、帳本記 `M1-<id>`（sent；`round` 開第 n 輪時記 `M<n>-<id>`）、開場 |
 | `prompt` | 給 `meeting-speaker` subagent 的 prompt（員工的唯讀分身） |
-| `said` | 存發言、檢查 7 欄格式、從 session 紀錄讀實際 token、帳本記 submitted |
-| `plan` | 驗證並存計畫（依賴不能繞圈） |
+| `said` | 存發言（記在目前這一輪；非空、≤ 3,000 字、不能只有標籤）、從 session 紀錄讀實際 token、第 1 輪帳本記 submitted |
+| `summary` | 主持人統整這一輪（寫「分歧已收斂」就不能再開下一輪） |
+| `round` | 開下一輪（最多 3 輪；prompt 會帶入統整和上一輪的發言） |
+| `ask` | 請老闆給意見：建議結論、選項、要老闆決定的事（狀態「等你意見」） |
+| `owner` | 記老闆在對話裡的回覆（`--words`）；`--from-reply`：Monitor 收到 `MEETING_REPLY` 時，先向辦公室 server 核對 `meeting/reply.json`（`GET /api/meeting/reply/verify`），再核對欄位，才記進紀錄；已經記過就印「已經處理過」；`--void-reply [--why …]`：老闆說頁面回覆不是他送的 → 作廢，決議、計畫退回 |
+| `end` | 結束會議（例如老闆說「開始會議」不是他按的） |
+| `decide` | 決議：決定、理由、保留的反對意見、待辦；寫 `decision.md` |
+| `plan` | 決議有待辦才行；驗證並存計畫（依賴不能繞圈） |
 | `approve` | 只收老闆原話 |
 | `next` | 現在可以派哪些、誰在等誰（沒批准 → exit 3，一件都不派） |
 | `contract` | 依計畫寫 task contract（附上那個人的發言） |
 
-紀錄都在 `runtime/runs/<run_id>/meeting/`：`meta.json`、`agenda.md`、`speak-<id>.md`、`said-<id>.md`、`transcript.jsonl`（每行 who、role、text、tokens）、`plan.md`、`plan.json`。
+紀錄都在 `runtime/runs/<run_id>/meeting/`：`meta.json`、`agenda.md`、`speak-<id>.md`、`said-<id>.md`（最近一輪）、`transcript.jsonl`（每行 who、role、text、round、tokens）、`ask.json`、`decision.json`、`decision.md`、`plan.md`、`plan.json`。
 

@@ -1,4 +1,4 @@
-# 審查報告模板（Bert）
+# 審查報告模板（審查者）
 
 每次審查用這份格式，存到 task contract 指定的 artifact 路徑。只寫查到的事實；沒跑的就寫沒跑。
 
@@ -20,7 +20,7 @@
 
 **verdict: pass / revise**
 
-一兩句話：為什麼。revise 時列出 Tom 必須改的項目編號（例如「需處理 F1、F2」）。
+一兩句話：為什麼。revise 時列出工程師必須改的項目編號（例如「需處理 F1、F2」）。
 
 > 這是給 Atlas 的證據，最終 pass/revise 由 Atlas 決定。
 

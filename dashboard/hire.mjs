@@ -3,25 +3,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { planOffice, normSeat, validLook, MAX_PEOPLE, MODELS, OUTFIT_COLORS, SKIN_TONES } from "./layout.mjs";
+import { planOffice, normSeat, validLook, DEPT_MAX, MAX_PEOPLE, MODELS, OUTFIT_COLORS, SKIN_TONES } from "./layout.mjs";
 import { HttpError, storePaths, failAt, withLock, readTeamRaw, peopleOf, writeTeam, safeWrite, assertWritable, log } from "./team-store.mjs";
 
 export { HttpError, storePaths };
 export const ID_RE = /^[a-z][a-z0-9-]{1,23}$/;
 const RESERVED = new Set(["atlas", "owner"]);
 export const ROLE_FILES = ["AGENTS.md", "CLAUDE.md", "IDENTITY.md", "SOUL.md", "HEARTBEAT.md", "TOOLS.md"];
-const FIELDS = { name: [1, 24], dept: [1, 16], title: [1, 32], does: [1, 120], not: [0, 120], soul: [0, 200] };
+export const FIELDS = { name: [1, 24], dept: [1, DEPT_MAX], title: [1, 32], does: [1, 120], not: [0, 120], soul: [0, 200], background: [0, 300] };
+// 多行欄位與行數上限；其他欄位的換行會換成空白
+export const LINES = { soul: 5, background: 6 };
+const LABEL = { soul: "個性", background: "背景" };
 const TEMP_MAX_AGE = 10 * 60_000;
 
 // ---------- 文字 ----------
-// 去控制字元；soul 保留換行（最多 5 行），其他欄位換行換成空白
+// 去控制字元；multiline（LINES 裡的欄位）保留換行，其他欄位換行換成空白
 export function cleanText(v, multiline = false) {
   let s = String(v ?? "").replace(/\r\n?/g, "\n");
   s = multiline ? s.split("\n").map(l => l.replace(/\p{Cc}/gu, "").trim()).filter(Boolean).join("\n") : s.replace(/\n/g, " ").replace(/\p{Cc}/gu, "").trim();
   return s;
 }
-// 寫進 Markdown：| 會拆壞表格、< > 會被當成佔位字 → 換全形
-export const md = s => String(s).replace(/\|/g, "｜").replace(/</g, "＜").replace(/>/g, "＞");
+// 寫進 Markdown：| 會拆壞表格、< > 會被當成佔位字、@ 會被 Claude Code 當成 @路徑 匯入（把別的檔載進部門 context）→ 換全形
+export const md = s => String(s).replace(/\|/g, "｜").replace(/</g, "＜").replace(/>/g, "＞").replace(/@/g, "＠");
 const len = s => [...s].length;
 
 function loadRoles(P) {
@@ -40,9 +43,11 @@ export function options(P, { readonly = false } = {}) {
   const ctoFree = exists(path.join(P.agents, "cto")) && !team.includes("cto");
   const roles = loadRoles(P).filter(r => r.key !== "cto" || ctoFree);
   return {
-    roles, heads: MODELS, bodies: MODELS, outfits: OUTFIT_COLORS, skins: SKIN_TONES,
+    roles, heads: MODELS,
+    depts: [...new Set(raw.departments.filter(d => d && typeof d === "object" && typeof d.name === "string" && d.name.trim()).map(d => d.name.trim()))],   // trim：server 存之前也 trim，前後有空白的部門才對得上（B1 N2）   // 招人卡的部門下拉：team.json 的全部部門，照名單順序（沒人的部門也列）
+    bodies: MODELS, outfits: OUTFIT_COLORS, skins: SKIN_TONES,
     seats: {
-      islands: L.islands.map(s => ({ id: s.letter, dept: s.depts[0]?.name || null, seats: s.seats.map(q => q.code) })),
+      islands: L.islands.map(s => ({ id: s.letter, dept: s.depts[0]?.name?.trim() || null, seats: s.seats.map(q => q.code) })),   // dept trim：跟 depts 一樣，招人卡才找得到原本的桌島（審查 hire-tags B1-rev1 R1）
       offices: L.seats.filter(q => q.code.startsWith("O-")).map(q => q.code),
       taken: Object.fromEntries(L.seats.filter(q => q.person && !q.code.startsWith("L-")).map(q => [q.code, q.person])),
     },
@@ -63,11 +68,12 @@ export function validateHire(body, roles) {
   if (role?.key === "cto" && id !== "cto") throw new HttpError(400, "CTO 的 id 一定是 cto");   // B4 m6
   const out = { role: role?.key || "custom", id };
   for (const [k, [lo, hi]] of Object.entries(FIELDS)) {
-    const v = cleanText(body[k], k === "soul");
+    const v = cleanText(body[k], k in LINES);
     if (len(v) < lo || len(v) > hi) throw new HttpError(400, `${k} 要 ${lo} 到 ${hi} 字`);
-    if (k === "soul" && v.split("\n").length > 5) throw new HttpError(400, "個性最多 5 行");
+    if (k in LINES && v.split("\n").length > LINES[k]) throw new HttpError(400, `${LABEL[k]}最多 ${LINES[k]} 行`);
     out[k] = v;
   }
+  if (role?.key === "cto" && out.background) throw new HttpError(400, "CTO 已經有自己的人設檔，背景請直接寫進 agents/cto/IDENTITY.md");   // CTO 不建資料夾，背景會寫不進去
   const look = validLook(body.look);
   if (!look) throw new HttpError(400, "外型不在選項裡");
   out.look = look;
@@ -92,7 +98,7 @@ function sweepTemps(P) {
 function checkFree(P, raw, h) {
   const ppl = peopleOf(raw), L = planOffice(raw.departments);
   if (Object.keys(L.people).length >= MAX_PEOPLE || ppl.length >= MAX_PEOPLE) throw new HttpError(409, `辦公室最多 ${MAX_PEOPLE} 人`);
-  if (ppl.some(p => p.id === h.id) || goneIds(P).includes(h.id)) throw new HttpError(409, `已經有 ${h.id} 了，換一個 id`);
+  if (ppl.some(p => p.id === h.id) || goneIds(P).includes(h.id)) throw new HttpError(409, `已經有 ${h.id} 了，換一個英文代號`);   // 顯示文字跟招人卡一樣叫「英文代號」（B1 N1）
   if (h.role === "cto") { if (!fs.statSync(path.join(P.agents, "cto"), { throwIfNoEntry: false })?.isDirectory()) throw new HttpError(409, "找不到 agents/cto"); }
   else if (exists(path.join(P.agents, h.id))) throw new HttpError(409, `已有 agents/${h.id} 資料夾但不在名單上，請總經理處理`);
   const s = L.seats.find(q => q.code === h.seat);   // 只接受畫面上有畫的座位（options 給的值）
@@ -110,6 +116,8 @@ function fillers(h, role) {
       "<填：不負責、要交回 Atlas 的事>": `- ${md(h.not || cleanText(role.not))}`,
       "<填：拿到任務後的步驟>": steps(role.steps),
       "<填：三到四個關鍵字>": md(h.soul || cleanText(role.soul, true)),
+      // 背景只寫進 IDENTITY.md，不進 team.json（名單只放辦公室畫面要用的欄位）
+      "<填：背景，例如學歷、經歷、專長；沒有就寫「（未填）」>": h.background ? h.background.split("\n").map(l => `- ${md(l)}`).join("\n") : "- （未填）",
       "<填：其他做事的原則，條列>": bullets(role.principles),
       "<填：說話風格>": md(cleanText(role.style)),
       "<填：定期要做的事；沒有就寫「無」>": md(cleanText(role.heartbeat)),
@@ -153,7 +161,7 @@ function buildFolder(P, h, role) {
     const left = ROLE_FILES.filter(f => exists(path.join(tmp, f)) && /<填[：:]|<名字>|<部門>|<職稱>|<id>/.test(fs.readFileSync(path.join(tmp, f), "utf8")));
     if (left.length) throw new Error(`範本還有沒填的佔位字：${left.join("、")}`);
     failAt(5);
-    try { fs.mkdirSync(dest); made = true; } catch (e) { if (e.code === "EEXIST") throw new HttpError(409, `已經有 ${h.id} 了，換一個 id`); throw e; }   // 先佔名字（B4 m2）
+    try { fs.mkdirSync(dest); made = true; } catch (e) { if (e.code === "EEXIST") throw new HttpError(409, `已經有 ${h.id} 了，換一個英文代號`); throw e; }   // 先佔名字（B4 m2）
     fs.renameSync(tmp, dest); moved = true;   // 搬到自己剛建的空資料夾上
     failAt(6);
   } catch (e) { undo(); throw e; }
@@ -162,7 +170,7 @@ function buildFolder(P, h, role) {
 
 function addToTeam(raw, h, now) {
   const person = { id: h.id, name: h.name, title: h.title, does: h.does, look: h.look, seat: h.seat, office: h.office, hired_at: now };
-  let d = raw.departments.find(x => x && typeof x === "object" && x.name === h.dept && Array.isArray(x.people));
+  let d = raw.departments.find(x => x && typeof x === "object" && typeof x.name === "string" && x.name.trim() === h.dept && Array.isArray(x.people));   // h.dept 已經 trim 過；team.json 裡前後有空白的同名部門也算同一個（B1 N2）
   if (!d) raw.departments.push(d = { name: h.dept, people: [] });
   d.people.push(person);
 }
@@ -182,6 +190,75 @@ export function hire(P, body, { owner = "web", now = new Date().toISOString() } 
   });
 }
 
+// ---------- 背景：資訊卡看與編輯（hire-background T1 #6） ----------
+// 只動 IDENTITY.md 的「## 背景」一節（沒有就加在最後），其他內容一個字都不碰。
+// CTO 的 agents/cto/ 是 git 追蹤的公開範本：背景寫到 IDENTITY.local.md（不進 git，CLAUDE.md 有 @IDENTITY.local.md），老闆的私人設定才不會被 commit 出去
+export const BG_NOTE = "- 這是人設設定。對老闆說話時可以用這個背景定位自己，但它不是真實的學歷、資歷或執照，不能拿來替建議背書（例如不能說「我有執照，所以建議你買」）。";
+const isNote = l => l === BG_NOTE || /^- 這是人設設定。對 ?\S{1,20}? ?說話時可以用這個背景定位自己/.test(l);   // 舊版的說明行寫的是老闆的名字：一樣當成說明，不算背景
+const BG_HEAD = /^## 背景(（|\s*$)/;   // 只認「## 背景」「## 背景（…）」；「## 背景故事」是別的節，不能蓋掉（審查 B1 N2）
+const bgPath = (P, id) => path.join(P.agents, id, id === "cto" ? "IDENTITY.local.md" : "IDENTITY.md");
+function bgSection(text) {   // [開始行, 結束行)；沒有這節回 null
+  const lines = text.split("\n"), i = lines.findIndex(l => BG_HEAD.test(l));
+  if (i < 0) return null;
+  let j = i + 1; while (j < lines.length && !/^#{1,2} /.test(lines[j])) j++;
+  return { lines, i, j };
+}
+export const bgBlock = background => ["## 背景（選填）", "", background ? background.split("\n").map(l => `- ${md(l)}`).join("\n") : "- （未填）", "", BG_NOTE].join("\n");
+function bgPerson(P, id) {
+  if (!ID_RE.test(String(id ?? ""))) throw new HttpError(400, "id 不對");
+  let raw; try { raw = readTeamRaw(P); } catch { raw = { departments: [] }; }
+  if (!peopleOf(raw).some(p => p.id === id)) throw new HttpError(404, `名單上沒有 ${id}`);
+  const dir = path.join(P.agents, id);
+  if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new HttpError(404, `沒有 agents/${id} 資料夾`);   // lstat：資料夾是 symlink 也不算
+  return bgPath(P, id);
+}
+// GET /api/background?id=…：條列項目（不含人設說明那一行、「（未填）」）
+export function readBackground(P, id) {
+  const f = bgPerson(P, id);
+  let text = ""; try { text = fs.readFileSync(f, "utf8"); } catch { /* 還沒有 */ }
+  const sec = bgSection(text);
+  const items = sec ? sec.lines.slice(sec.i + 1, sec.j).filter(l => /^- /.test(l) && !isNote(l) && l !== "- （未填）").map(l => l.slice(2)) : [];
+  return { id, background: items.join("\n"), file: path.relative(P.root, f).split(path.sep).join("/") };
+}
+// POST /api/background {id, background}：同招人卡的規則；同一把鎖
+export function writeBackground(P, body, { owner = "web" } = {}) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "格式不對");
+  if (body.background !== undefined && typeof body.background !== "string") throw new HttpError(400, "background 要是字串");
+  const v = cleanText(body.background, true), [lo, hi] = FIELDS.background;
+  if (len(v) < lo || len(v) > hi) throw new HttpError(400, `背景要 ${lo} 到 ${hi} 字`);
+  if (v.split("\n").length > LINES.background) throw new HttpError(400, `背景最多 ${LINES.background} 行`);
+  return withLock(P, owner, () => {
+    const f = bgPerson(P, body.id);
+    let text = ""; try { text = fs.readFileSync(f, "utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    const sec = bgSection(text), block = bgBlock(v);
+    let out;
+    if (sec) { const before = sec.lines.slice(0, sec.i), after = sec.lines.slice(sec.j); out = [...before, ...block.split("\n"), ...(after.length ? ["", ...after] : [""])].join("\n"); }
+    else out = (text.trimEnd() ? text.trimEnd() + "\n\n" : "") + block + "\n";
+    // 先寫暫存檔再改名：寫到一半中斷，人設檔不會只剩半截（審查 B1 N3）
+    const tmp = `${f}.tmp-${crypto.randomBytes(4).toString("hex")}`;
+    try { safeWrite(P, tmp, out, { sync: true }); fs.renameSync(tmp, assertWritable(P, f)); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+    log(P, { action: "background", by: owner, id: body.id, ok: true });
+    return readBackground(P, body.id);
+  });
+}
+
+// ---------- 閒聊台詞：agents/<id>/CHAT.md（hire-background T1 #7） ----------
+// 每行一句；空行、# 標題、> 說明、<!-- 註解 --> 都略過（範本 CHAT.example.md 只有說明，招進來的人一開始等於沒有台詞）。只讀這個檔，不碰其他人設
+export const CHAT_MAX = 40, CHAT_LEN = 60, CHAT_BYTES = 64 * 1024;
+export function readChat(P, id) {
+  if (!ID_RE.test(String(id ?? ""))) throw new HttpError(400, "id 不對");
+  let raw; try { raw = readTeamRaw(P); } catch { raw = { departments: [] }; }
+  if (!peopleOf(raw).some(p => p.id === id)) return { id, lines: [] };
+  let text = "";
+  try {   // 只讀前 64 KB：40 句 × 60 字綽綽有餘，檔案再大也不會卡住 server（審查 B1 N4）
+    const f = path.join(P.agents, id, "CHAT.md");
+    if (fs.lstatSync(f).isFile()) { const fd = fs.openSync(f, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW), buf = Buffer.alloc(CHAT_BYTES); try { text = buf.subarray(0, fs.readSync(fd, buf, 0, CHAT_BYTES, 0)).toString("utf8"); } finally { fs.closeSync(fd); } }
+  } catch { /* 沒有檔：用通用台詞 */ }
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^(#|>|<!--)/.test(l))
+    .map(l => cleanText(l.replace(/^[-*]\s+/, ""))).filter(Boolean).map(l => ([...l].length > CHAT_LEN ? [...l].slice(0, CHAT_LEN - 1).join("") + "…" : l));
+  return { id, lines: lines.slice(0, CHAT_MAX) };
+}
+
 // ---------- POST /api/seat ----------
 export function moveSeat(P, body, { owner = "web" } = {}) {
   if (!body || typeof body !== "object" || !ID_RE.test(body.id || "")) throw new HttpError(400, "id 不對");
@@ -194,11 +271,70 @@ export function moveSeat(P, body, { owner = "web" } = {}) {
     if (!p) throw new HttpError(404, `名單上沒有 ${body.id}`);
     const s = planOffice(raw.departments).seats.find(q => q.code === seat);
     if (!s) throw new HttpError(400, "沒有這個座位");
-    if (s.person) throw new HttpError(409, "這個位子剛被坐走了，請重選");
+    if (s.person && s.person !== p.id) throw new HttpError(409, "這個位子剛被坐走了，請重選");   // 自己現在的位子可以（照樣寫回）（B3 G1）
     p.seat = seat; p.office = office;
     writeTeam(P, raw);
     log(P, { action: "seat", by: owner, id: p.id, seat, ok: true });
     return { id: p.id, seat };
+  });
+}
+
+// ---------- 組織圖分群（只給 team-edit.mjs group）：部門上的選填欄位 group；"-" 拿掉欄位 ----------
+export const GROUP_MAX = 12;
+export function setGroup(P, dept, group, { owner = "atlas" } = {}) {
+  const name = cleanText(dept), input = String(group ?? "");
+  if (!name) throw new HttpError(400, "要寫部門名");
+  if (/\p{Cc}/u.test(input)) throw new HttpError(400, "分群不能有換行或控制字元");
+  const g = input.trim() === "-" ? null : cleanText(input);
+  if (g === "") throw new HttpError(400, "分群不能是空的（要拿掉分群用 -）");
+  if (g && len(g) > GROUP_MAX) throw new HttpError(400, `分群最多 ${GROUP_MAX} 個字`);
+  return withLock(P, owner, () => {
+    const raw = readTeamRaw(P), hit = raw.departments.filter(d => d && typeof d === "object" && typeof d.name === "string" && d.name.trim() === name);
+    if (hit.length !== 1) throw new HttpError(hit.length ? 409 : 404, hit.length ? `有 ${hit.length} 個部門叫「${name}」，分不出是哪一個` : `沒有部門叫「${name}」`);
+    if (g) hit[0].group = g; else delete hit[0].group;
+    writeTeam(P, raw);
+    log(P, { action: "group", by: owner, dept: name, group: g, ok: true });
+    return { dept: name, group: g };
+  });
+}
+
+// ---------- 回報線（只給 team-edit.mjs reports-to）：人身上的選填欄位 reports_to＝上司的 id；沒有＝向總經理回報 ----------
+export function setReportsTo(P, id, boss, { owner = "atlas" } = {}) {
+  const b = String(boss ?? "");   // 不 trim：帶換行、空白的 id 直接擋
+  if (!ID_RE.test(id || "")) throw new HttpError(400, "id 不對");
+  if (b !== "-" && !ID_RE.test(b)) throw new HttpError(400, "上司的 id 不對（要拿掉回報線用 -）");
+  if (b === id) throw new HttpError(400, "不能向自己回報");
+  return withLock(P, owner, () => {
+    const raw = readTeamRaw(P), people = peopleOf(raw), p = people.find(x => x.id === id);
+    if (!p) throw new HttpError(404, `名單上沒有 ${id}`);
+    if (b === "-") delete p.reports_to;
+    else {
+      if (!people.some(x => x.id === b)) throw new HttpError(404, `名單上沒有上司 ${b}`);
+      // 從上司往上走：走回 id 就是迴圈。seen 防止名單裡本來就有的迴圈讓這裡跑不完
+      for (let cur = b, seen = new Set(); cur && !seen.has(cur); seen.add(cur), cur = people.find(x => x.id === cur)?.reports_to)
+        if (cur === id) throw new HttpError(409, `${b} 已經在 ${id} 底下，這樣會變成迴圈`);
+      p.reports_to = b;
+    }
+    writeTeam(P, raw);
+    log(P, { action: "reports_to", by: owner, id, reports_to: b === "-" ? null : b, ok: true });
+    return { id, reports_to: b === "-" ? null : b };
+  });
+}
+
+// ---------- 改職稱（只給 team-edit.mjs title）：長度跟招人卡一樣 ----------
+export function setTitle(P, id, title, { owner = "atlas" } = {}) {
+  if (!ID_RE.test(id || "")) throw new HttpError(400, "id 不對");
+  const input = String(title ?? "");
+  if (/\p{Cc}/u.test(input)) throw new HttpError(400, "職稱不能有換行或控制字元");
+  const t = cleanText(input), [min, max] = FIELDS.title;
+  if (len(t) < min || len(t) > max) throw new HttpError(400, `職稱要 ${min}–${max} 個字`);
+  return withLock(P, owner, () => {
+    const raw = readTeamRaw(P), p = peopleOf(raw).find(x => x.id === id);
+    if (!p) throw new HttpError(404, `名單上沒有 ${id}`);
+    p.title = t;
+    writeTeam(P, raw);
+    log(P, { action: "title", by: owner, id, title: t, ok: true });
+    return { id, title: t };
   });
 }
 

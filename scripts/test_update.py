@@ -44,15 +44,15 @@ try:
     # ---------- 用戶：跑 init-local、填個人檔、建一個部門（設定是舊範本、自己的 settings.local.json、記憶） ----------
     sh(user, "bash", "scripts/init-local.sh")
     personal = {"workspace/USER.md": "# 老闆\n私事A\n", "workspace/MEMORY.md": "記憶 1\n", "workspace/IDENTITY.md": "| 名字 | Nova |\n",
-                "team.json": json.dumps({"departments": [{"name": "研究部", "people": [{"id": "mia", "name": "Mia"}]}]}),
-                "agents/mia/AGENTS.md": "# Mia\n", "agents/mia/MEMORY.md": "Mia 的記憶\n", "agents/mia/memory/2026-11-08.md": "今天\n",
-                "agents/mia/.claude/settings.local.json": '{"permissions":{"deny":["WebFetch(domain:blocked.invalid)"]}}\n',
+                "team.json": json.dumps({"departments": [{"name": "研究部", "people": [{"id": "sage", "name": "Sage"}]}]}),
+                "agents/sage/AGENTS.md": "# Sage\n", "agents/sage/MEMORY.md": "Sage 的記憶\n", "agents/sage/memory/2026-11-08.md": "今天\n",
+                "agents/sage/.claude/settings.local.json": '{"permissions":{"deny":["WebFetch(domain:blocked.invalid)"]}}\n',
                 "agents/cto/MEMORY.md": "CTO 的記憶\n", "blocked-domains.txt": "blocked.invalid\n"}
     for k, v in personal.items():
         p = os.path.join(user, k); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(v)
     old_settings = open(os.path.join(user, "agents/_template/.claude/settings.json")).read()
-    open(os.path.join(user, "agents/mia/.claude/settings.json"), "w").write(old_settings)
-    os.symlink("../../../skills", os.path.join(user, "agents/mia/.claude/skills"))
+    open(os.path.join(user, "agents/sage/.claude/settings.json"), "w").write(old_settings)
+    os.symlink("../../../skills", os.path.join(user, "agents/sage/.claude/skills"))
     os.makedirs(os.path.join(user, "agents/nox/.claude")); open(os.path.join(user, "agents/nox/AGENTS.md"), "w").write("# Nox\n")   # 沒有 settings.json、沒有 skills 的部門
     # rex：用戶直接在部門 settings.json 加了 deny（應該放 settings.local.json）；lux：skills 連結斷了（B8 U1、U2）
     rex = json.loads(old_settings); rex.setdefault("permissions", {}).setdefault("deny", []).append("WebFetch(domain:example.invalid)")
@@ -124,11 +124,11 @@ try:
        all(k in ("agents/_template/.claude/settings.json", "CHANGELOG.md", "scripts/migrations/001-test.sh", "runtime/notes.txt", "runtime/m.txt", "runtime/migrations-done.txt")
            or (k.startswith("agents/") and "/.claude/settings.json" in k) for k in changed), changed)
     new_tpl = open(os.path.join(user, "agents/_template/.claude/settings.json")).read()
-    ok("部門設定已同步成新範本（mia、nox、rex、lux）", all(open(os.path.join(user, f"agents/{d}/.claude/settings.json")).read() == new_tpl for d in ("mia", "nox", "rex", "lux")))
-    baks = [f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]
-    ok("舊設定備份成 settings.json.bak-<時間到秒>", len(baks) == 1 and len(baks[0]) == len("settings.json.bak-20261108-142400") and open(os.path.join(user, "agents/mia/.claude", baks[0])).read() == old_settings, baks)
-    ok("settings.local.json 沒動", snap0["agents/mia/.claude/settings.local.json"] == after["agents/mia/.claude/settings.local.json"])
-    ok("V2：範本的 hook 改了字，沒被用戶動過的部門（mia、lux、nox）沒有假警告", all(f"⚠️ {d}" not in out for d in ("mia", "lux", "nox")), out)
+    ok("部門設定已同步成新範本（sage、nox、rex、lux）", all(open(os.path.join(user, f"agents/{d}/.claude/settings.json")).read() == new_tpl for d in ("sage", "nox", "rex", "lux")))
+    baks = [f for f in os.listdir(os.path.join(user, "agents/sage/.claude")) if f.startswith("settings.json.bak-")]
+    ok("舊設定備份成 settings.json.bak-<時間到秒>", len(baks) == 1 and len(baks[0]) == len("settings.json.bak-20261108-142400") and open(os.path.join(user, "agents/sage/.claude", baks[0])).read() == old_settings, baks)
+    ok("settings.local.json 沒動", snap0["agents/sage/.claude/settings.local.json"] == after["agents/sage/.claude/settings.local.json"])
+    ok("V2：範本的 hook 改了字，沒被用戶動過的部門（sage、lux、nox）沒有假警告", all(f"⚠️ {d}" not in out for d in ("sage", "lux", "nox")), out)
     ok("rex 的 deny 還沒搬到 settings.local.json → 這次照樣列出（只列 deny，不列舊的 hook）",
        "⚠️ rex" in out and "WebFetch(domain:example.invalid)" in out and "PreToolUse" not in out.split("要注意：")[1], out)
     log1 = [f for f in os.listdir(os.path.join(user, "runtime")) if f.startswith("update-")]
@@ -137,9 +137,9 @@ try:
     ok("git status 乾淨（個人檔、備份都不進 git）", git(user, "status", "--porcelain").stdout.strip() == "", git(user, "status", "--porcelain").stdout)
 
     # tool-guard 照樣擋封鎖網域：用部門 settings.json 裡真正的 hook 指令跑一次（不連網）
-    hook = json.load(open(os.path.join(user, "agents/mia/.claude/settings.json")))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    hook = json.load(open(os.path.join(user, "agents/sage/.claude/settings.json")))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     for url, rc in (("https://a.blocked.invalid/x", 2), ("https://ok.invalid/y", 0)):
-        r = sh(user, "sh", "-c", hook, check=False, env={"CLAUDE_PROJECT_DIR": os.path.join(user, "agents/mia")}, inp=json.dumps({"tool_name": "WebFetch", "tool_input": {"url": url}}))
+        r = sh(user, "sh", "-c", hook, check=False, env={"CLAUDE_PROJECT_DIR": os.path.join(user, "agents/sage")}, inp=json.dumps({"tool_name": "WebFetch", "tool_input": {"url": url}}))
         ok(f"更新後 tool-guard：{url} → rc {rc}", r.returncode == rc, r.stderr)
 
     # ---------- 發版 C：範本又改、一支要等條件才會成功的資料轉換；aaa 的設定是唯讀（同步到一半失敗）。U1：修好之後重跑會補完 ----------
@@ -156,11 +156,11 @@ try:
     ok("U1：同步到一半失敗 → 說「修好原因後再跑一次」，也印退回指令", r.returncode != 0 and "修好原因後再跑一次" in r.stdout and f"reset --keep {NEW}" in r.stdout and git(user, "rev-parse", "HEAD").stdout.strip() == C, r.stdout + r.stderr)
     ok("V1：中途失敗時，已經移除的 deny 也印出來（a0d）", "⚠️ a0d" in r.stdout and "WebFetch(domain:a0d.invalid)" in r.stdout, r.stdout)
     ok("U5：失敗時的退回指令也寫進 log", f"reset --keep {NEW}" in open(os.path.join(user, "runtime/update-20261108-150000.log")).read())
-    ok("U1：失敗那一刻，aaa 後面的部門（mia）還沒同步", open(os.path.join(user, "agents/mia/.claude/settings.json")).read() == new_tpl)
+    ok("U1：失敗那一刻，aaa 後面的部門（sage）還沒同步", open(os.path.join(user, "agents/sage/.claude/settings.json")).read() == new_tpl)
     os.chmod(aaa, 0o644)
     r = update(user, "--yes", env=TS)
-    ok("U1：修好後重跑 → 「已經是最新版」但接著同步（mia 變成 C）；資料轉換 002 失敗 → 停下、沒記錄", r.returncode != 0 and "已經是最新版" in r.stdout
-       and json.load(open(os.path.join(user, "agents/mia/.claude/settings.json")))["_版本"] == "C" and "002-needs-ok.sh" not in open(os.path.join(user, "runtime/migrations-done.txt")).read(), r.stdout + r.stderr)
+    ok("U1：修好後重跑 → 「已經是最新版」但接著同步（sage 變成 C）；資料轉換 002 失敗 → 停下、沒記錄", r.returncode != 0 and "已經是最新版" in r.stdout
+       and json.load(open(os.path.join(user, "agents/sage/.claude/settings.json")))["_版本"] == "C" and "002-needs-ok.sh" not in open(os.path.join(user, "runtime/migrations-done.txt")).read(), r.stdout + r.stderr)
     ok("V1：修好再跑（a0d 已經跟範本一樣）照樣警告那個 deny", "⚠️ a0d" in r.stdout and "WebFetch(domain:a0d.invalid)" in r.stdout, r.stdout)
     ok("V3：沒換版本的這次，退回指令列出這次做的備份（aaa 的 -2），並說版本照上一次的 log 退回",
        "這次沒有換版本" in r.stdout and "settings.json.bak-20261108-150000-2" in r.stdout.split("這次沒有換版本")[1], r.stdout)
@@ -173,13 +173,13 @@ try:
     r = update(user, "--yes")
     ok("搬到 settings.local.json 之後就不再警告 a0d（rex 沒搬，照樣警告）", "⚠️ a0d" not in r.stdout and "⚠️ rex" in r.stdout, r.stdout)
     ok("全部做完之後再跑：部門設定都是最新的、不再備份、不再跑資料轉換", r.returncode == 0 and "部門設定都是最新的" in r.stdout and open(os.path.join(user, "runtime/m.txt")).read() == "ran\nran2\n"
-       and len([f for f in os.listdir(os.path.join(user, "agents/mia/.claude")) if f.startswith("settings.json.bak-")]) == 2)
+       and len([f for f in os.listdir(os.path.join(user, "agents/sage/.claude")) if f.startswith("settings.json.bak-")]) == 2)
 
     # ---------- 照印出來的指令退回（退回到 A：第一次更新印的那組） ----------
     cmds = [l.strip() for l in out.split("要退回更新前的版本：")[1].split("\n")[1:] if l.strip().startswith(("git ", "cp "))]
     for c in cmds: sh(user, "sh", "-c", c)
     ok("退回：HEAD 回到更新前", git(user, "rev-parse", "HEAD").stdout.strip() == OLD)
-    ok("退回：部門設定還原成舊的", all(open(os.path.join(user, f"agents/{d}/.claude/settings.json")).read() == old_settings for d in ("mia", "rex", "lux", "nox")))
+    ok("退回：部門設定還原成舊的", all(open(os.path.join(user, f"agents/{d}/.claude/settings.json")).read() == old_settings for d in ("sage", "rex", "lux", "nox")))
     back = tree(user)
     for k in personal: ok(f"退回後個人檔還是一樣：{k}", back[k] == snap0[k])
 finally:

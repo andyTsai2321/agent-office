@@ -14,6 +14,7 @@
 | 派工、交卷 | `SendMessage` | 用 session 名稱 `<名字>｜<部門>` |
 | 查排程 | `CronList` | Desktop 開著才會跑 |
 | 建排程 | `CronCreate` | 7 天後過期 |
+| 辦公室事件 | `Monitor` | 掛 `node skills/agent-dispatch/scripts/office-events.mjs`，`timeout_ms` 1800000；每一行是一則事件（`MEETING_START` 開始會議、`MEETING_REPLY` 等你意見在頁面回覆了、`HIRE_SUGGEST` 招人卡要 AI 建議），到期重掛 |
 | 派工帳本 | `python3 skills/agent-dispatch/scripts/ledger.py` | `init`／`update` |
 
 ## 找部門：`ListAgents`

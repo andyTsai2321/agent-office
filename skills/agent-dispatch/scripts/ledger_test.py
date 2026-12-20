@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert d["run_id"] == "20261103-0900-demo" and d["created_by"] == "atlas" and d["final_state"] == "planned" and d["tasks"] == []
     run("init", rd, "--objective", "x", ok=False)                       # 不覆蓋既有帳本
 
-    run("update", rd, "T1", "sent", "--title", "建登入頁", "--contract", "task-T1.md", "--worker", "dev-agent", "--session-key", "s1", "--artifact", "artifacts/report.md", "--si-seen", "R0/C1")
+    run("update", rd, "T1", "sent", "--title", "建登入頁", "--contract", "task-T1.md", "--worker", "eng-agent", "--session-key", "s1", "--artifact", "artifacts/report.md", "--si-seen", "R0/C1")
     run("update", rd, "T1", "revision_required", "--reason", "少測試")
     run("update", rd, "T1", "sent", "--contract", "task-T1-rev1.md", "--si-seen", "R1/C2")
     run("update", rd, "T1", "accepted", "--reason", "做得好")
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert d["final_state"] == "accepted" and len(d["tasks"]) == 1
     assert t["state"] == "accepted" and t["state_reason"] == "做得好"
     assert t["contract"] == "task-T1.md" and t["contracts"] == ["task-T1.md", "task-T1-rev1.md"]
-    assert t["worker"] == {"planned": "dev-agent", "executed": "dev-agent", "session_key": "s1"}
+    assert t["worker"] == {"planned": "eng-agent", "executed": "eng-agent", "session_key": "s1"}
     assert t["expected_artifacts"] == [{"path": "artifacts/report.md"}]
     assert t["si_seen"] == "R1/C2"                                      # 修訂後重派，記的是重派當下的值
     run("update", rd, "T3", "planned", "--tier", "🟡")
