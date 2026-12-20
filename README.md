@@ -17,7 +17,7 @@
 - 每個人是一個**常駐的 Claude Desktop session**，開在自己的資料夾：Atlas 在 `workspace/`，部門在 `agents/<id>/`。部門由 Atlas 用 `start_session` 開，掛在 Atlas 底下，側欄看得到「<名字>｜<部門>」，開一次就一直在，有自己的人設和記憶。
 - Atlas 用 Desktop 內建的 session 互傳訊息（`SendMessage`）派工：先寫派工單、記進派工帳本（`runtime/`），再傳一段訊息給部門的 session；部門在自己的 session 裡做完，同樣用 `SendMessage` 把交件傳回 Atlas，Atlas 驗收後才回報你。你隨時可以點開部門的 session 看過程，或直接跟他講話。
 - sub agent（`Agent` 工具）做完就消失、沒有記憶，所以只用在開會時代與會者發言的唯讀分身，正式派工都不用。
-- 部門之間不互傳訊息：要接力的工作（例如工程師做完交給審查者看）都經過 Atlas 和帳本。
+- 部門之間也可以直接用 `SendMessage` 互傳訊息、互派任務、交接（例如工程師做完直接交給審查者看），同時傳一則副本給 Atlas；談不出結論或需要別人幫忙時才找 Atlas。
 
 部門資料夾 `agents/<id>/` 每個檔的用途（從 `agents/_template/` 複製）。你自己建的部門整個資料夾都不進 git；「不進 git」欄指的是連範本裡也被擋的檔：
 

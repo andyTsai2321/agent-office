@@ -75,6 +75,8 @@ python3 skills/agent-dispatch/scripts/ledger.py update runtime/runs/<run_id> <id
 
 部門回覆後驗收，再更新帳本。`--reason` 寫一句理由。
 
+- 部門之間可以直接交接（例如做完直接交給審查者），結論以副本傳給 Atlas。收到副本就照結論記帳本（審查 pass → `accepted`），不用重審；談不出結論或需要別人幫忙時，Atlas 才介入。
+
 ```bash
 python3 skills/agent-dispatch/scripts/ledger.py update runtime/runs/<run_id> <id> accepted --reason "<填：一句理由>"
 ```
